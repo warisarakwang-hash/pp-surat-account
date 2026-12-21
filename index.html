@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 
@@ -242,8 +242,8 @@
   <form method="dialog" id="setupForm">
     <h2>เชื่อมกับ Google Sheet</h2>
     <p class="sub">ใส่ลิงก์ Web app ที่ได้จาก Apps Script และรหัสผ่านที่ตั้งไว้ในสคริปต์ เก็บไว้ในเครื่องนี้เท่านั้น</p>
-    <label>ลิงก์ Web app<input id="cfgUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec" required></label>
-    <label>รหัสผ่าน<input id="cfgKey" type="password" required></label>
+    <label>ลิงก์ Web app<input id="cfgUrl" type="url" name="username" autocomplete="username" placeholder="https://script.google.com/macros/s/…/exec" required></label>
+    <label>รหัสผ่าน<input id="cfgKey" type="password" name="password" autocomplete="current-password" required></label>
     <p class="calc" id="cfgMsg"></p>
     <div class="actions"><button type="submit" id="cfgSave">เชื่อมต่อ</button><button type="button" class="quiet" id="cfgCancel">ปิด</button></div>
   </form>
@@ -252,6 +252,6 @@
 <dialog id="confirm"><form method="dialog"><p id="confirmText"></p><div class="actions"><button value="no" class="quiet">ยกเลิก</button><button value="yes" class="danger">ยืนยัน</button></div></form></dialog>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
-<script src="app.js?v=2" defer></script>
+<script src="app.js?v=3" defer></script>
 </body>
 </html>

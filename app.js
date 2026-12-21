@@ -5,6 +5,7 @@
 const KINDS = ["สินค้า","ค่าขนส่ง","ค่าน้ำมัน","ค่าโทรศัพท์/อินเทอร์เน็ต","ค่าเช่า","เงินเดือน/ค่าแรง","ค่าธรรมเนียมธนาคาร","ค่าทำบัญชี/สอบบัญชี","วัสดุสิ้นเปลือง","อื่น ๆ"];
 const TH = ["ม.ค.","ก.พ.","มี.ค.","เม.ย.","พ.ค.","มิ.ย.","ก.ค.","ส.ค.","ก.ย.","ต.ค.","พ.ย.","ธ.ค."];
 const CFG_KEY = "ppsurat.cfg";
+const DEFAULT_URL = "https://script.google.com/macros/s/AKfycbyIoKIUKz4tY-ogSkbh3Sk8RqYgbm2uWNiXTy_-3jXqI2uTpczk1LDZWfcpAGiZT5-wzA/exec";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -19,6 +20,7 @@ const today = () => { const t = new Date(); return `${t.getFullYear()}-${String(
 const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 let cfg = {}; try { cfg = JSON.parse(localStorage.getItem(CFG_KEY) || "{}"); } catch (e) {}
+cfg.url ||= DEFAULT_URL;
 let D = {bills: [], filings: [], wht: [], settings: [], docs: []};
 
 /* ---------- connection ---------- */
@@ -33,7 +35,7 @@ async function api(action, extra = {}) {
 async function load() {
   $("homeSub").textContent = "กำลังเปิดสมุด…";
   try { D = await api("all"); D.docs ||= []; renderAll(); flash(""); }
-  catch (e) { $("homeSub").textContent = "เปิดข้อมูลไม่ได้"; flash(e.message, true); if (!cfg.url) openSetup(); }
+  catch (e) { $("homeSub").textContent = "เปิดข้อมูลไม่ได้"; flash(e.message, true); if (!cfg.key) openSetup(); }
 }
 async function put(table, row) { await api("put", {table, row}); const list = D[table]; const i = list.findIndex(x => x.id === row.id); if (i >= 0) list[i] = row; else list.push(row); renderAll(); }
 async function del(table, id) { await api("del", {table, id}); D[table] = D[table].filter(x => x.id !== id); renderAll(); }
@@ -360,7 +362,7 @@ $("exBtn").addEventListener("click", () => {
 });
 
 /* ---------- settings ---------- */
-function openSetup() { $("cfgUrl").value = cfg.url || ""; $("cfgKey").value = cfg.key || ""; $("cfgMsg").textContent = ""; $("setup").showModal(); }
+function openSetup() { $("cfgUrl").value = cfg.url || DEFAULT_URL; $("cfgKey").value = cfg.key || ""; $("cfgMsg").textContent = ""; $("setup").showModal(); }
 $("openSettings").addEventListener("click", openSetup);
 $("cfgCancel").addEventListener("click", () => $("setup").close());
 $("setupForm").addEventListener("submit", async e => {
