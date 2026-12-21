@@ -168,9 +168,30 @@
           <label>ค่าปรับอาญา<input id="g_fine" class="mono" inputmode="decimal"></label>
           <label>วันที่ยื่น<input id="g_date" type="date"></label>
           <label>เลขอ้างอิงแบบ<input id="g_ref" class="mono"></label>
+          <label>แนบแบบที่ยื่น (PDF)<input id="g_pdf" type="file" accept="application/pdf,.pdf"></label>
         </div>
+        <p class="sub" id="g_pdfHave"></p>
         <label class="check"><input type="checkbox" id="g_late"> ยื่นเกินกำหนด</label>
         <div class="actions"><button type="submit">บันทึกการยื่น</button><button type="button" class="quiet" id="g_close">ปิด</button><button type="button" class="danger" id="g_del">ลบข้อมูลการยื่น</button></div>
+      </form>
+
+      <h2 class="sec">แฟ้มแบบที่ยื่นแล้ว</h2>
+      <p class="sub">ภ.พ.30 · ภ.ง.ด.50 · ภ.ง.ด.51 ไฟล์เก็บใน Google Drive โฟลเดอร์ "แบบที่ยื่นแล้ว พีพี สุราษฎร์ ซัพพลาย"</p>
+      <div class="scroll">
+        <table class="ledger compact" id="docTbl">
+          <thead><tr><th>แบบ</th><th>งวด</th><th>เลขอ้างอิง</th><th>วันที่ยื่น</th><th>ไฟล์</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <form id="docForm" class="ledger-form">
+        <div class="grid">
+          <label>แบบ<select id="d_kind"></select></label>
+          <label>งวด (เดือนหรือปีภาษี)<input id="d_period" class="mono" placeholder="2569-12"></label>
+          <label>เลขอ้างอิง<input id="d_ref" class="mono" placeholder="P300…"></label>
+          <label>วันที่ยื่น<input id="d_date" type="date"></label>
+          <label>ไฟล์ PDF<input id="d_file" type="file" accept="application/pdf,.pdf"></label>
+        </div>
+        <div class="actions"><button type="submit">เก็บเข้าแฟ้ม</button></div>
       </form>
     </section>
 

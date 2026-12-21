@@ -149,3 +149,9 @@ table{border-collapse:collapse;width:100%}
 dialog{border:1px solid var(--ink);border-radius:4px;background:var(--sheet);color:var(--ink);padding:24px;max-width:460px;width:calc(100% - 32px)}
 dialog::backdrop{background:#1d261d88}
 dialog label{margin-top:14px}
+
+/* แฟ้มแบบ */
+a.pdf{display:inline-block;font-size:12px;font-weight:600;color:var(--green);border:1px solid currentColor;border-radius:3px;padding:0 5px;margin-left:4px;text-decoration:none;white-space:nowrap}
+a.pdf:hover{background:var(--green2)}
+h2.sec{margin-top:40px}
+#docForm{margin-top:14px}

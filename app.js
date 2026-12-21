@@ -19,7 +19,7 @@ const today = () => { const t = new Date(); return `${t.getFullYear()}-${String(
 const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 let cfg = {}; try { cfg = JSON.parse(localStorage.getItem(CFG_KEY) || "{}"); } catch (e) {}
-let D = {bills: [], filings: [], wht: [], settings: []};
+let D = {bills: [], filings: [], wht: [], settings: [], docs: []};
 
 /* ---------- connection ---------- */
 async function api(action, extra = {}) {
@@ -32,7 +32,7 @@ async function api(action, extra = {}) {
 }
 async function load() {
   $("homeSub").textContent = "กำลังเปิดสมุด…";
-  try { D = await api("all"); renderAll(); flash(""); }
+  try { D = await api("all"); D.docs ||= []; renderAll(); flash(""); }
   catch (e) { $("homeSub").textContent = "เปิดข้อมูลไม่ได้"; flash(e.message, true); if (!cfg.url) openSetup(); }
 }
 async function put(table, row) { await api("put", {table, row}); const list = D[table]; const i = list.findIndex(x => x.id === row.id); if (i >= 0) list[i] = row; else list.push(row); renderAll(); }
@@ -54,6 +54,24 @@ addEventListener("hashchange", () => { route(); scrollTo(0, 0); });
 const claimOf = b => b.claimMonth || b.month;
 const claimable = b => b.type === "ซื้อ" && b.vatClaim !== false && num(b.vat) > 0;
 const filing = k => D.filings.find(f => f.id === k);
+const DOC_KINDS = ["ภ.พ.30", "ภ.ง.ด.50", "ภ.ง.ด.51", "อื่น ๆ"];
+const docsOf = (kind, period) => (D.docs || []).filter(d => d.kind === kind && d.period === period && d.file);
+const driveUrl = id => `https://drive.google.com/file/d/${encodeURIComponent(id)}/view`;
+const pdfLinks = list => list.map((d, i) => `<a class="pdf" href="${driveUrl(d.file)}" target="_blank" rel="noopener" title="${esc(d.ref || "")}">PDF${list.length > 1 ? " " + (i + 1) : ""}</a>`).join(" ");
+function readPdf(file) {
+  return new Promise((res, rej) => {
+    if (file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) return rej(new Error("รับเฉพาะไฟล์ PDF"));
+    if (file.size > 20e6) return rej(new Error("ไฟล์ใหญ่เกิน 20 MB"));
+    const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = () => rej(new Error("อ่านไฟล์ไม่ได้")); r.readAsDataURL(file);
+  });
+}
+async function savePdfDoc(file, kind, period, ref, date) {
+  const data = await readPdf(file);
+  const name = `${kind.replace(/\./g, "")}-${period}${ref ? "-" + ref : ""}.pdf`;
+  const r = await api("pdf", {name, data});
+  const row = {id: newId("d"), kind, period, ref, date, file: r.id, note: ""};
+  await put("docs", row); return row;
+}
 function monthCalc(k) {
   const s = D.bills.filter(b => b.type === "ขาย" && claimOf(b) === k);
   const p = D.bills.filter(b => claimable(b) && claimOf(b) === k);
@@ -255,7 +273,7 @@ function renderVat() {
     const diff = f && Math.abs(num(f.pay) - c.pay) > 0.05;
     return `<tr><td>${mName(k)}${st}${c.issues.length ? `<span class="who">บิลต้องตรวจ ${c.issues.length} ใบ</span>` : ""}</td>
     <td class="n">${fm(c.outVat)}</td><td class="n">${fm(c.inVat)}</td><td class="n${c.pay < 0 ? " neg" : ""}">${fm(c.pay)}</td>
-    <td class="n${diff ? " neg" : ""}">${f ? fm(f.pay) : "–"}</td><td class="n">${f ? fm(num(f.penalty) + num(f.fine)) : "–"}</td><td>${f ? dTh(f.date) : "–"}</td>
+    <td class="n${diff ? " neg" : ""}">${f ? fm(f.pay) : "–"}</td><td class="n">${f ? fm(num(f.penalty) + num(f.fine)) : "–"}</td><td>${f ? dTh(f.date) : "–"} ${pdfLinks(docsOf("ภ.พ.30", k))}</td>
     <td><button type="button" class="quiet" data-file="${k}">${f ? "ดู/แก้" : "บันทึกการยื่น"}</button></td></tr>`;
   }).join("");
 }
@@ -268,6 +286,7 @@ $("vatTbl").addEventListener("click", e => {
   const v = (x, y) => f[x] !== undefined && f[x] !== "" ? f[x] : y;
   $("g_sales").value = fm(v("sales", c.sales)); $("g_outVat").value = fm(v("outVat", c.outVat)); $("g_purch").value = fm(v("purch", c.purch)); $("g_inVat").value = fm(v("inVat", c.inVat));
   $("g_penalty").value = fm(v("penalty", 0)); $("g_fine").value = fm(v("fine", 0)); $("g_date").value = v("date", today()); $("g_ref").value = v("ref", ""); $("g_late").checked = !!f.late;
+  $("g_pdf").value = ""; const have = docsOf("ภ.พ.30", k); $("g_pdfHave").innerHTML = have.length ? "แนบไว้แล้ว: " + pdfLinks(have) : "ยังไม่ได้แนบแบบ";
   $("g_del").hidden = !filing(k); $("fileForm").hidden = false; $("fileForm").scrollIntoView({behavior: "smooth"});
 });
 $("g_close").addEventListener("click", () => $("fileForm").hidden = true);
@@ -276,9 +295,36 @@ $("fileForm").addEventListener("submit", async e => {
   const row = {id: fileKey, sales: r2(num($("g_sales").value)), outVat: r2(num($("g_outVat").value)), purch: r2(num($("g_purch").value)), inVat: r2(num($("g_inVat").value)),
     penalty: r2(num($("g_penalty").value)), fine: r2(num($("g_fine").value)), date: $("g_date").value, ref: $("g_ref").value.trim(), late: $("g_late").checked};
   row.pay = r2(row.outVat - row.inVat);
-  try { await put("filings", row); $("fileForm").hidden = true; flash(`บันทึกการยื่นเดือน ${mName(fileKey)}แล้ว`); } catch (err) { flash(err.message, true); }
+  const btn = e.target.querySelector("button[type=submit]"); btn.disabled = true;
+  try {
+    const f = $("g_pdf").files[0];
+    if (f) { btn.textContent = "กำลังอัปโหลดแบบ…"; await savePdfDoc(f, "ภ.พ.30", fileKey, row.ref, row.date); }
+    await put("filings", row); $("fileForm").hidden = true; flash(`บันทึกการยื่นเดือน ${mName(fileKey)}แล้ว`);
+  } catch (err) { flash(err.message, true); }
+  finally { btn.disabled = false; btn.textContent = "บันทึกการยื่น"; }
 });
 $("g_del").addEventListener("click", async () => { if (await confirmBox(`ลบข้อมูลการยื่นเดือน ${mName(fileKey)}?`)) { try { await del("filings", fileKey); $("fileForm").hidden = true; } catch (err) { flash(err.message, true); } } });
+
+/* ---------- แฟ้มแบบที่ยื่นแล้ว ---------- */
+const periodName = d => d.kind === "ภ.พ.30" ? mName(d.period) : (d.period ? "ปี " + d.period : "–");
+function renderDocs() {
+  const list = [...(D.docs || [])].sort((a, b) => (b.period || "").localeCompare(a.period || "") || a.kind.localeCompare(b.kind));
+  $("docTbl").tBodies[0].innerHTML = list.map(d => `<tr><td>${esc(d.kind)}</td><td>${esc(periodName(d))}</td><td class="mono">${esc(d.ref)}</td><td>${dTh(d.date)}</td>
+    <td>${d.file ? `<a class="pdf" href="${driveUrl(d.file)}" target="_blank" rel="noopener">เปิด PDF</a>` : "–"}</td><td><button type="button" class="danger" data-doc="${esc(d.id)}">ลบ</button></td></tr>`).join("")
+    || `<tr><td colspan="6">ยังไม่มีแบบในแฟ้ม</td></tr>`;
+}
+$("d_kind").innerHTML = DOC_KINDS.map(k => `<option>${k}</option>`).join("");
+$("d_kind").addEventListener("input", () => { $("d_period").placeholder = $("d_kind").value === "ภ.พ.30" ? "2569-12" : "2569"; });
+$("docForm").addEventListener("submit", async e => {
+  e.preventDefault(); const kind = $("d_kind").value, period = $("d_period").value.trim(), f = $("d_file").files[0];
+  if (kind === "ภ.พ.30" ? !isKey(period) : !/^\d{4}$/.test(period)) { flash(kind === "ภ.พ.30" ? "ใส่เดือนภาษีแบบ 2569-12" : "ใส่ปีภาษีแบบ 2569", true); return; }
+  if (!f) { flash("เลือกไฟล์ PDF ก่อน", true); return; }
+  const btn = e.target.querySelector("button[type=submit]"); btn.disabled = true; btn.textContent = "กำลังอัปโหลด…";
+  try { await savePdfDoc(f, kind, period, $("d_ref").value.trim(), $("d_date").value); e.target.reset(); flash(`เก็บ ${kind} ${period} เข้าแฟ้มแล้ว`); }
+  catch (err) { flash(err.message, true); } finally { btn.disabled = false; btn.textContent = "เก็บเข้าแฟ้ม"; }
+});
+$("docTbl").addEventListener("click", async e => { const id = e.target.dataset.doc; const d = (D.docs || []).find(x => x.id === id);
+  if (d && await confirmBox(`เอา ${d.kind} ${periodName(d)} ออกจากแฟ้ม? (ไฟล์ใน Google Drive ยังอยู่)`)) { try { await del("docs", id); } catch (err) { flash(err.message, true); } } });
 
 /* ---------- P&L ---------- */
 function renderPL() {
@@ -321,12 +367,12 @@ $("setupForm").addEventListener("submit", async e => {
   e.preventDefault();
   const old = cfg; cfg = {url: $("cfgUrl").value.trim(), key: $("cfgKey").value};
   $("cfgSave").disabled = true; $("cfgMsg").textContent = "กำลังทดสอบ…"; $("cfgMsg").classList.remove("bad");
-  try { D = await api("all"); try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (err) {} $("setup").close(); renderAll(); flash("เชื่อมต่อแล้ว"); }
+  try { D = await api("all"); D.docs ||= []; try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (err) {} $("setup").close(); renderAll(); flash("เชื่อมต่อแล้ว"); }
   catch (err) { cfg = old; $("cfgMsg").textContent = err.message; $("cfgMsg").classList.add("bad"); }
   finally { $("cfgSave").disabled = false; }
 });
 
-function renderAll() { fillSelects(); renderHome(); renderBills(); renderVat(); renderPL(); }
+function renderAll() { fillSelects(); renderHome(); renderBills(); renderVat(); renderDocs(); renderPL(); }
 
 route(); fillForm(); load();
 })();

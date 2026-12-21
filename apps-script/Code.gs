@@ -15,12 +15,15 @@
 const PASSCODE = 'ตั้งรหัสของคุณตรงนี้';
 const SHEET_ID = '';   // ว่างไว้ถ้าสคริปต์อยู่ในชีต; ถ้าเป็นโครงการแยก ใส่รหัสจากลิงก์ชีต
 const PHOTO_FOLDER = 'รูปบิล พีพี สุราษฎร์ ซัพพลาย';
+const DOCS_FOLDER_ID = '1mLY0mtmiL1KXLfKNdRIRgd4_UfIoxIuG';   // โฟลเดอร์ "แบบที่ยื่นแล้ว" (ว่าง = สร้างโฟลเดอร์ใหม่ในไดรฟ์)
+const DOCS_FOLDER = 'แบบที่ยื่นแล้ว พีพี สุราษฎร์ ซัพพลาย';
 
 const TABLES = {
   bills: ['id', 'no', 'type', 'date', 'month', 'party', 'partyTax', 'desc', 'base', 'vat', 'total', 'claimMonth', 'vatClaim', 'kind', 'status', 'note', 'photos', 'createdAt'],
   filings: ['id', 'sales', 'outVat', 'purch', 'inVat', 'pay', 'penalty', 'fine', 'date', 'ref', 'late'],
   wht: ['id', 'date', 'payer', 'base', 'tax'],
-  settings: ['id', 'openStock', 'closeStock']
+  settings: ['id', 'openStock', 'closeStock'],
+  docs: ['id', 'kind', 'period', 'ref', 'date', 'file', 'note']
 };
 const NUM = ['base', 'vat', 'total', 'sales', 'outVat', 'purch', 'inVat', 'pay', 'penalty', 'fine', 'tax', 'openStock', 'closeStock'];
 const BOOL = ['vatClaim', 'late'];
@@ -48,6 +51,7 @@ function route_(req) {
     case 'put': return locked_(() => put_(req.table, req.row));
     case 'del': return locked_(() => del_(req.table, req.id));
     case 'photo': return savePhoto_(req.name, req.data);
+    case 'pdf': return savePdf_(req.name, req.data);
     default: throw new Error('ไม่รู้จักคำสั่ง');
   }
 }
@@ -82,7 +86,7 @@ function sheet_(t) {
 function fmt_(c) { return NUM.indexOf(c) >= 0 ? '#,##0.00' : BOOL.indexOf(c) >= 0 ? 'General' : '@'; }
 
 function clean_(h, v) {
-  if (v instanceof Date) return Utilities.formatDate(v, 'Asia/Bangkok', (h === 'month' || h === 'claimMonth') ? 'yyyy-MM' : 'yyyy-MM-dd');
+  if (v instanceof Date) return Utilities.formatDate(v, 'Asia/Bangkok', (h === 'month' || h === 'claimMonth' || h === 'period') ? 'yyyy-MM' : 'yyyy-MM-dd');
   if (NUM.indexOf(h) >= 0) return v === '' ? '' : (Number(v) || 0);
   if (BOOL.indexOf(h) >= 0) return v === true || String(v).toUpperCase() === 'TRUE';
   if (h === 'photos') return String(v || '').split(',').filter(String);
@@ -143,5 +147,19 @@ function savePhoto_(name, data) {
   if (!data) throw new Error('ไม่มีรูป');
   const blob = Utilities.newBlob(Utilities.base64Decode(data), 'image/jpeg', String(name || 'bill') + '.jpg');
   const file = folder_().createFile(blob);
+  return { id: file.getId() };
+}
+
+function docsFolder_() {
+  if (DOCS_FOLDER_ID) { try { return DriveApp.getFolderById(DOCS_FOLDER_ID); } catch (e) {} }
+  const it = DriveApp.getFoldersByName(DOCS_FOLDER);
+  return it.hasNext() ? it.next() : DriveApp.createFolder(DOCS_FOLDER);
+}
+
+function savePdf_(name, data) {
+  if (!data) throw new Error('ไม่มีไฟล์');
+  let n = String(name || 'แบบ').replace(/[\\/]/g, '-');
+  if (!/\.pdf$/i.test(n)) n += '.pdf';
+  const file = docsFolder_().createFile(Utilities.newBlob(Utilities.base64Decode(data), 'application/pdf', n));
   return { id: file.getId() };
 }
