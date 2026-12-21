@@ -3,6 +3,7 @@
  *
  * วิธีติดตั้ง (ทำครั้งเดียว):
  * 1. เปิด Google Sheet ของบริษัท > ส่วนขยาย (Extensions) > Apps Script
+ *    (หรือสร้างโครงการใหม่ที่ script.google.com แล้วใส่รหัสไฟล์ชีตใน SHEET_ID)
  * 2. ลบโค้ดเดิมในไฟล์ Code.gs แล้ววางโค้ดทั้งหมดนี้แทน
  * 3. เปลี่ยน PASSCODE ด้านล่างเป็นรหัสของคุณเอง (อย่างน้อย 8 ตัวอักษร)
  * 4. เลือกฟังก์ชัน setup แล้วกด Run (ครั้งแรก Google จะขออนุญาต ให้กดอนุญาต)
@@ -12,6 +13,7 @@
  * ถ้าแก้โค้ดนี้ภายหลัง ต้อง Deploy > Manage deployments > แก้ไข > New version
  */
 const PASSCODE = 'ตั้งรหัสของคุณตรงนี้';
+const SHEET_ID = '';   // ว่างไว้ถ้าสคริปต์อยู่ในชีต; ถ้าเป็นโครงการแยก ใส่รหัสจากลิงก์ชีต
 const PHOTO_FOLDER = 'รูปบิล พีพี สุราษฎร์ ซัพพลาย';
 
 const TABLES = {
@@ -68,7 +70,7 @@ function locked_(fn) {
 
 function sheet_(t) {
   if (!TABLES[t]) throw new Error('ไม่มีตาราง ' + t);
-  const ss = SpreadsheetApp.getActive();
+  const ss = SHEET_ID ? SpreadsheetApp.openById(SHEET_ID) : SpreadsheetApp.getActive();
   let sh = ss.getSheetByName(t);
   if (!sh) {
     sh = ss.insertSheet(t);
