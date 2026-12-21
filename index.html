@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>สมุดบัญชี · พีพี สุราษฎร์ ซัพพลาย</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="spine">
+  <div class="spine-in">
+    <div class="book">
+      <span class="book-title">สมุดบัญชี</span>
+      <span class="book-co">บริษัท พีพี สุราษฎร์ ซัพพลาย จำกัด</span>
+    </div>
+    <div class="book-meta">
+      <span>เลขผู้เสียภาษี <b class="mono">0845566019067</b></span>
+      <span>สำนักงานใหญ่</span>
+      <button class="link" id="openSettings" type="button">ตั้งค่า</button>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="tabs" aria-label="หมวด">
+    <a href="#home">ภาพรวม</a>
+    <a href="#add">ลงบิล</a>
+    <a href="#bills">ทะเบียนบิล</a>
+    <a href="#vat">ภ.พ.30</a>
+    <a href="#pl">กำไร-ขาดทุน</a>
+    <a href="#export">ส่งออก</a>
+  </nav>
+
+  <main class="page">
+    <p id="flash" class="flash" role="status" hidden></p>
+
+    <!-- ภาพรวม -->
+    <section id="v-home" class="view">
+      <div class="sheet-head">
+        <h1 id="homeTitle">ภาพรวม</h1>
+        <p class="sub" id="homeSub">กำลังเปิดสมุด…</p>
+      </div>
+      <div class="form30" id="form30" hidden>
+        <div class="form30-top">
+          <div><span class="tag">แบบ ภ.พ.30</span> <b id="f30Month"></b></div>
+          <div class="due" id="f30Due"></div>
+        </div>
+        <ol class="lines">
+          <li><span class="no">1</span><span>ยอดขายในเดือนนี้</span><b class="mono" id="f30l1"></b></li>
+          <li><span class="no">5</span><span>ภาษีขายเดือนนี้</span><b class="mono" id="f30l5"></b></li>
+          <li><span class="no">6</span><span>ยอดซื้อที่มีสิทธิหักภาษี</span><b class="mono" id="f30l6"></b></li>
+          <li><span class="no">7</span><span>ภาษีซื้อเดือนนี้</span><b class="mono" id="f30l7"></b></li>
+          <li class="total"><span class="no">11</span><span id="f30l11t">ภาษีที่ต้องชำระ</span><b class="mono" id="f30l11"></b></li>
+        </ol>
+        <p class="note" id="f30Note"></p>
+      </div>
+      <div class="cols2">
+        <div>
+          <h2>ต้องจัดการ</h2>
+          <ul class="todo" id="todo"></ul>
+        </div>
+        <div>
+          <h2>ปีนี้</h2>
+          <dl class="kv" id="yearKv"></dl>
+        </div>
+      </div>
+    </section>
+
+    <!-- ลงบิล -->
+    <section id="v-add" class="view" hidden>
+      <div class="sheet-head">
+        <h1>ลงบิล</h1>
+        <p class="sub">กรอกจากบิลตัวจริง หรือวางข้อความที่ Claude อ่านบิลให้ในแชท</p>
+      </div>
+      <form id="billForm" class="ledger-form" autocomplete="off">
+        <input type="hidden" id="b_id">
+        <fieldset class="seg">
+          <legend class="sr">ประเภท</legend>
+          <label><input type="radio" name="b_type" value="ซื้อ" checked> บิลซื้อ / ค่าใช้จ่าย</label>
+          <label><input type="radio" name="b_type" value="ขาย"> บิลขาย</label>
+        </fieldset>
+        <div class="grid">
+          <label>เลขที่บิล<input id="b_no" required></label>
+          <label>วันที่ในบิล<input id="b_date" type="date"></label>
+          <label>เดือนภาษี<input id="b_month" placeholder="2569-12" pattern="\d{4}-\d{2}" required></label>
+          <label class="wide">คู่ค้า<input id="b_party" list="partyList"></label>
+          <label>เลขผู้เสียภาษีคู่ค้า<input id="b_partyTax" inputmode="numeric" maxlength="13"></label>
+          <label class="wide">รายการ<input id="b_desc"></label>
+          <label>มูลค่าก่อน VAT<input id="b_base" class="mono" inputmode="decimal"></label>
+          <label>VAT 7%<input id="b_vat" class="mono" inputmode="decimal"></label>
+          <label>รวมทั้งสิ้น<input id="b_total" class="mono" inputmode="decimal"></label>
+          <label>ยื่นในแบบเดือน<input id="b_claim" placeholder="ว่าง = เดือนภาษี"></label>
+          <label class="buyonly">หมวด<select id="b_kind"></select></label>
+          <label>สถานะ<select id="b_status"><option>ปกติ</option><option>มีปัญหา</option><option>ห้ามใช้</option></select></label>
+          <label class="wide">หมายเหตุ<input id="b_note"></label>
+          <label class="wide">รูปบิล<input id="b_photos" type="file" accept="image/*" multiple></label>
+        </div>
+        <datalist id="partyList"></datalist>
+        <label class="check buyonly"><input type="checkbox" id="b_vatClaim" checked> เป็นใบกำกับภาษีเต็มรูป ใช้เป็นภาษีซื้อได้</label>
+        <p class="calc" id="b_calc"></p>
+        <div class="actions">
+          <button type="submit" id="b_save">บันทึกลงสมุด</button>
+          <button type="button" class="quiet" id="b_fromTotal">คิดจากยอดรวม</button>
+          <button type="button" class="quiet" id="b_reset">ล้างฟอร์ม</button>
+          <button type="button" class="danger" id="b_del" hidden>ลบบิลนี้</button>
+        </div>
+      </form>
+
+      <details class="paste" id="pasteBox">
+        <summary>วางข้อมูลที่ Claude อ่านบิลให้</summary>
+        <p class="sub">ส่งรูปบิลให้ Claude ในแชท แล้วคัดลอกบล็อกข้อมูลที่ได้มาวางที่นี่ ระบบจะแสดงให้ตรวจก่อนบันทึก</p>
+        <textarea id="pasteText" rows="6" class="mono" placeholder='[{"no":"5217-49786","type":"ซื้อ", …}]'></textarea>
+        <div class="actions"><button type="button" id="pasteBtn">ตรวจข้อมูล</button></div>
+        <div id="pastePreview"></div>
+      </details>
+    </section>
+
+    <!-- ทะเบียนบิล -->
+    <section id="v-bills" class="view" hidden>
+      <div class="sheet-head">
+        <h1>ทะเบียนบิล</h1>
+        <p class="sub" id="billsSub"></p>
+      </div>
+      <div class="filters">
+        <select id="fMonth" aria-label="เดือน"></select>
+        <select id="fType" aria-label="ประเภท"><option value="">ขายและซื้อ</option><option>ขาย</option><option>ซื้อ</option></select>
+        <select id="fStatus" aria-label="สถานะ"><option value="">ทุกสถานะ</option><option>ปกติ</option><option>มีปัญหา</option><option>ห้ามใช้</option></select>
+        <input id="fText" type="search" placeholder="ค้นหาเลขบิลหรือคู่ค้า" aria-label="ค้นหา">
+      </div>
+      <div class="scroll">
+        <table class="ledger" id="billsTbl">
+          <thead><tr><th>วันที่</th><th>เลขที่</th><th>คู่ค้า</th><th class="n">มูลค่า</th><th class="n">VAT</th><th class="n">รวม</th><th>แบบ</th><th></th></tr></thead>
+          <tbody></tbody>
+          <tfoot></tfoot>
+        </table>
+      </div>
+    </section>
+
+    <!-- ภ.พ.30 -->
+    <section id="v-vat" class="view" hidden>
+      <div class="sheet-head">
+        <h1>ภาษีมูลค่าเพิ่ม (ภ.พ.30)</h1>
+        <p class="sub">ซ้าย = คิดจากบิลในสมุด · ขวา = ยอดในแบบที่ยื่นจริง · ยื่นกระดาษภายในวันที่ 15 ออนไลน์ได้อีก 8 วัน</p>
+      </div>
+      <div class="scroll">
+        <table class="ledger" id="vatTbl">
+          <thead>
+            <tr><th rowspan="2">เดือนภาษี</th><th colspan="3" class="grp">ตามบิล</th><th colspan="3" class="grp">ยื่นจริง</th><th rowspan="2"></th></tr>
+            <tr><th class="n">ภาษีขาย</th><th class="n">ภาษีซื้อ</th><th class="n">สุทธิ</th><th class="n">ชำระ</th><th class="n">เงินเพิ่ม/ปรับ</th><th>วันที่ยื่น</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <form id="fileForm" class="ledger-form" hidden>
+        <h2 id="fileTitle"></h2>
+        <p class="sub" id="fileCalc"></p>
+        <div class="grid">
+          <label>ช่อง 1 ยอดขาย<input id="g_sales" class="mono" inputmode="decimal"></label>
+          <label>ช่อง 5 ภาษีขาย<input id="g_outVat" class="mono" inputmode="decimal"></label>
+          <label>ช่อง 6 ยอดซื้อ<input id="g_purch" class="mono" inputmode="decimal"></label>
+          <label>ช่อง 7 ภาษีซื้อ<input id="g_inVat" class="mono" inputmode="decimal"></label>
+          <label>เงินเพิ่ม + เบี้ยปรับ<input id="g_penalty" class="mono" inputmode="decimal"></label>
+          <label>ค่าปรับอาญา<input id="g_fine" class="mono" inputmode="decimal"></label>
+          <label>วันที่ยื่น<input id="g_date" type="date"></label>
+          <label>เลขอ้างอิงแบบ<input id="g_ref" class="mono"></label>
+        </div>
+        <label class="check"><input type="checkbox" id="g_late"> ยื่นเกินกำหนด</label>
+        <div class="actions"><button type="submit">บันทึกการยื่น</button><button type="button" class="quiet" id="g_close">ปิด</button><button type="button" class="danger" id="g_del">ลบข้อมูลการยื่น</button></div>
+      </form>
+    </section>
+
+    <!-- กำไร-ขาดทุน -->
+    <section id="v-pl" class="view" hidden>
+      <div class="sheet-head row">
+        <div><h1>กำไร-ขาดทุน และ ภ.ง.ด.50/51</h1><p class="sub">ประมาณการจากบิลในสมุด ผู้ทำบัญชีตรวจก่อนยื่นจริง</p></div>
+        <select id="plYear" aria-label="ปี"></select>
+      </div>
+      <div class="cols2">
+        <div>
+          <h2>งบกำไรขาดทุน</h2>
+          <table class="stmt" id="plTbl"></table>
+          <div class="grid two">
+            <label>สินค้าคงเหลือต้นปี<input id="s_open" class="mono" inputmode="decimal"></label>
+            <label>สินค้าคงเหลือปลายปี (นับจริง)<input id="s_close" class="mono" inputmode="decimal"></label>
+          </div>
+          <div class="actions"><button type="button" class="quiet" id="s_save">บันทึกยอดสต็อก</button></div>
+        </div>
+        <div>
+          <h2>ภาษีเงินได้นิติบุคคล</h2>
+          <table class="stmt" id="taxTbl"></table>
+          <p class="note">อัตรา SME: กำไร 300,000 บาทแรกยกเว้น · 300,001–3,000,000 อัตรา 15% · ส่วนที่เกิน 20%</p>
+          <h2>ภาษีถูกหัก ณ ที่จ่าย (50 ทวิ)</h2>
+          <table class="ledger compact" id="whtTbl"><thead><tr><th>วันที่</th><th>ผู้จ่ายเงิน</th><th class="n">ฐาน</th><th class="n">ภาษี</th><th></th></tr></thead><tbody></tbody></table>
+          <form id="whtForm" class="grid two">
+            <label>วันที่<input id="w_date" type="date" required></label>
+            <label>ผู้จ่ายเงิน<input id="w_payer" required></label>
+            <label>ฐานเงินได้<input id="w_base" class="mono" inputmode="decimal"></label>
+            <label>ภาษีที่ถูกหัก<input id="w_tax" class="mono" inputmode="decimal" required></label>
+            <div class="actions"><button type="submit" class="quiet">เพิ่ม 50 ทวิ</button></div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- ส่งออก -->
+    <section id="v-export" class="view" hidden>
+      <div class="sheet-head"><h1>ส่งออก Excel</h1><p class="sub">ไฟล์เดียว 4 ชีต: ทะเบียนบิล · สรุป ภ.พ.30 · กำไรขาดทุน · 50 ทวิ</p></div>
+      <div class="actions"><select id="exYear" aria-label="ปี"></select><button type="button" id="exBtn">ดาวน์โหลด .xlsx</button></div>
+      <p class="note">ข้อมูลทั้งหมดเก็บอยู่ใน Google Sheet ของบริษัท เปิดดูหรือสำรองที่นั่นได้ตลอด</p>
+    </section>
+  </main>
+</div>
+
+<!-- ตั้งค่า -->
+<dialog id="setup">
+  <form method="dialog" id="setupForm">
+    <h2>เชื่อมกับ Google Sheet</h2>
+    <p class="sub">ใส่ลิงก์ Web app ที่ได้จาก Apps Script และรหัสผ่านที่ตั้งไว้ในสคริปต์ เก็บไว้ในเครื่องนี้เท่านั้น</p>
+    <label>ลิงก์ Web app<input id="cfgUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec" required></label>
+    <label>รหัสผ่าน<input id="cfgKey" type="password" required></label>
+    <p class="calc" id="cfgMsg"></p>
+    <div class="actions"><button type="submit" id="cfgSave">เชื่อมต่อ</button><button type="button" class="quiet" id="cfgCancel">ปิด</button></div>
+  </form>
+</dialog>
+
+<dialog id="confirm"><form method="dialog"><p id="confirmText"></p><div class="actions"><button value="no" class="quiet">ยกเลิก</button><button value="yes" class="danger">ยืนยัน</button></div></form></dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+<script src="app.js" defer></script>
+</body>
+</html>
