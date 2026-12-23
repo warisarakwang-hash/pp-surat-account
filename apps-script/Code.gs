@@ -215,7 +215,7 @@ function line_(e, key) {
   return ok_();
 }
 
-const MENU = { bill: 'ส่งบิล', out: 'จดรายจ่าย', inc: 'จดเงินเข้า', month: 'ยอดเดือนนี้', tax: 'ภาษีและการจ่ายเงิน', help: 'วิธีใช้' };
+const MENU = { bill: 'ส่งบิล', out: 'จดรายจ่าย', inc: 'จดเงินเข้า', month: 'ยอดเดือนนี้', tax: 'ภาษีและการจ่ายเงิน', calc: 'คิดภาษี', help: 'วิธีใช้' };
 
 function lineEvent_(ev, token) {
   if (ev.type === 'follow') { lineUser_(ev.source && ev.source.userId, token); return reply_(ev, token, [txt_(helpText_())]); }
@@ -247,8 +247,15 @@ function lineEvent_(ev, token) {
   if (t === MENU.month) return reply_(ev, token, [txt_(monthText_())]);
   if (t === MENU.tax) return reply_(ev, token, taxMessages_());
   if (t === MENU.help) return reply_(ev, token, [txt_(helpText_())]);
+  if (t === MENU.calc) {
+    cache.put('mode' + uid, 'calc', 900);
+    return reply_(ev, token, [txt_('🧮 พิมพ์ยอดซื้อและยอดขาย (ยอดรวม VAT ตามบิล) เช่น\nซื้อ 28,890 ขาย 30,000\n\nหรือถ้ารู้ยอดภาษีแล้ว พิมพ์\nภาษีซื้อ 1,890 ภาษีขาย 1,962')]);
+  }
+  const calc = vatQuick_(t);
+  if (calc) { cache.remove('mode' + uid); return reply_(ev, token, [txt_(calc)]); }
   // รายจ่าย/เงินเข้า: โหมดจากปุ่ม หรือขึ้นต้นด้วย จ่าย/รับ
   let mode = cache.get('mode' + uid);
+  if (mode === 'calc') return reply_(ev, token, [txt_('ยังอ่านตัวเลขไม่ออกครับ ลองพิมพ์แบบ "ซื้อ 28,890 ขาย 30,000"')]);
   if (!mode && /^(จ่าย|ค่า)/.test(t) && amount_(t)) mode = 'expense';
   if (!mode && /^(รับ|เงินเข้า|โอนเข้า)/.test(t) && amount_(t)) mode = 'income';
   if (mode) {
@@ -267,6 +274,28 @@ function lineEvent_(ev, token) {
   row.text = t.slice(0, 500);
   locked_(() => put_('inbox', row));
   return reply_(ev, token, [txt_('จดหมายเหตุไว้แล้วครับ 📝')]);
+}
+
+// เครื่องคิด VAT แบบเร็วให้เจ้าของ: "ซื้อ 28890 ขาย 30000" หรือ "ภาษีซื้อ 1890 ภาษีขาย 1962"
+function vatQuick_(t) {
+  const num = re => { const m = t.match(re); return m ? Number(m[1].replace(/,/g, '')) : null; };
+  const n = '\\s*(?:=|:)?\\s*([\\d,]+(?:\\.\\d+)?)';
+  const vIn = num(new RegExp('ภาษีซื้อ' + n)), vOut = num(new RegExp('ภาษีขาย' + n));
+  const r = x => Math.round(x * 100) / 100;
+  let msg;
+  if (vIn !== null && vOut !== null) {
+    const pay = r(vOut - vIn);
+    msg = '🧮 คิดให้แล้วครับ\nภาษีขาย ' + fmt2_(vOut) + '\nภาษีซื้อ ' + fmt2_(vIn) + '\n';
+    msg += pay >= 0 ? '➡️ ต้องจ่าย VAT ' + fmt2_(pay) + ' บาท' : '➡️ ไม่ต้องจ่าย ภาษีซื้อเกิน ' + fmt2_(-pay) + ' บาท ยกไปเดือนหน้า';
+  } else {
+    const buy = num(new RegExp('(?:ยอด)?ซื้อ' + n)), sell = num(new RegExp('(?:ยอด)?ขาย' + n));
+    if (buy === null || sell === null) return '';
+    const o = r(sell * 7 / 107), i = r(buy * 7 / 107), pay = r(o - i), o2 = r(sell * 0.07), i2 = r(buy * 0.07), pay2 = r(o2 - i2);
+    msg = '🧮 คิดให้แล้วครับ (ยอดรวม VAT แล้ว)\nขาย ' + fmt2_(sell) + ' → ภาษีขาย ' + fmt2_(o) + '\nซื้อ ' + fmt2_(buy) + ' → ภาษีซื้อ ' + fmt2_(i) + '\n';
+    msg += pay >= 0 ? '➡️ ต้องจ่าย VAT ประมาณ ' + fmt2_(pay) + ' บาท' : '➡️ ไม่ต้องจ่าย ภาษีซื้อเกิน ' + fmt2_(-pay) + ' บาท ยกไปเดือนหน้า';
+    msg += '\n\n(ถ้ายอดนี้ยังไม่รวม VAT: ' + fmt2_(o2) + ' − ' + fmt2_(i2) + ' = ' + (pay2 >= 0 ? 'จ่าย ' + fmt2_(pay2) : 'เกิน ' + fmt2_(-pay2)) + ' บาท)';
+  }
+  return msg + '\n\n⚠️ เป็นยอดประมาณ ใช้ได้เฉพาะบิลที่เป็นใบกำกับภาษีถูกต้อง ยอดจริงสำนักงานบัญชีจะยืนยันตอนยื่นครับ';
 }
 
 function txt_(t) { return { type: 'text', text: t }; }
@@ -351,7 +380,9 @@ function helpText_() {
     + '💸 จดรายจ่าย — ค่าใช้จ่ายที่ไม่มีบิล เช่น "ค่าน้ำมัน 500"\n'
     + '💰 จดเงินเข้า — เช่น "รพ.ไชยา โอน 19,750"\n'
     + '📊 ยอดเดือนนี้ — ดู VAT ที่คาดว่าต้องจ่าย\n'
-    + '🧾 ภาษีและการจ่ายเงิน — ดูกำหนดยื่น และ QR สำหรับจ่ายภาษี';
+    + '🧾 ภาษีและการจ่ายเงิน — ดูกำหนดยื่น และ QR สำหรับจ่ายภาษี\n'
+    + '🧮 คิดภาษี — พิมพ์ "ซื้อ 28,890 ขาย 30,000" แล้วบอทคิด VAT ให้\n'
+    + '(พิมพ์ "วิธีใช้" เพื่อดูข้อความนี้อีกครั้ง)';
 }
 
 function lineUser_(uid, token) {
@@ -400,7 +431,7 @@ function notifyFiling_(id) {
 function setupRichMenu() {
   const token = PropertiesService.getScriptProperties().getProperty('LINE_TOKEN');
   const W = 2500, H = 1686, cw = Math.round(W / 3), ch = H / 2;
-  const labels = [MENU.bill, MENU.out, MENU.inc, MENU.month, MENU.tax, MENU.help];
+  const labels = [MENU.bill, MENU.out, MENU.inc, MENU.month, MENU.tax, MENU.calc];
   const areas = labels.map((t, i) => ({ bounds: { x: (i % 3) * cw, y: Math.floor(i / 3) * ch, width: i % 3 === 2 ? W - 2 * cw : cw, height: ch }, action: { type: 'message', text: t } }));
   const api = (path, opt) => UrlFetchApp.fetch('https://api.line.me/v2/bot/' + path, Object.assign({ headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true }, opt));
   const old = JSON.parse(api('richmenu/list', {}).getContentText()).richmenus || [];
