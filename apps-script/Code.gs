@@ -75,7 +75,7 @@ function upload_(e, key) {
   if (key !== PropertiesService.getScriptProperties().getProperty('LINE_HOOK_KEY')) return out({ ok: false });
   const b = JSON.parse(e.postData.contents || '{}');
   return out(locked_(() => {
-    const id = 'e' + b.ref + (b.note === 'ใบเสร็จ' ? 'R' : 'F');
+    const id = b.id || ('e' + b.ref + (b.note === 'ใบเสร็จ' ? 'R' : 'F'));
     if (readAll_().docs.some(d => d.id === id)) return { ok: true, skip: id };
     const f = saveDoc_(b.name, b.data, 'application/pdf', b.kind, b.period, false);
     put_('docs', { id: id, kind: b.kind, period: b.period, ref: b.ref, date: b.date, file: f.id, note: b.note });
