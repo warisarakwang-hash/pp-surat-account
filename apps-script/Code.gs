@@ -16,7 +16,9 @@ const PASSCODE = 'ตั้งรหัสของคุณตรงนี้';
 const SHEET_ID = '';   // ว่างไว้ถ้าสคริปต์อยู่ในชีต; ถ้าเป็นโครงการแยก ใส่รหัสจากลิงก์ชีต
 const PHOTO_FOLDER = 'รูปบิล พีพี สุราษฎร์ ซัพพลาย';
 const DOCS_FOLDER_ID = '1mLY0mtmiL1KXLfKNdRIRgd4_UfIoxIuG';   // โฟลเดอร์ "แบบที่ยื่นแล้ว" (ว่าง = สร้างโฟลเดอร์ใหม่ในไดรฟ์)
-const DOCS_FOLDER = 'แบบที่ยื่นแล้ว พีพี สุราษฎร์ ซัพพลาย';
+const DOCS_FOLDER = '0845566019067 พีพี สุราษฎร์ ซัพพลาย';   // โฟลเดอร์หลักของบริษัท: บิลจาก LINE / ภ.พ.30 / ภ.ง.ด.50 / ภ.ง.ด.51
+const WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbyIoKIUKz4tY-ogSkbh3Sk8RqYgbm2uWNiXTy_-3jXqI2uTpczk1LDZWfcpAGiZT5-wzA/exec';
+const COMPANY = 'บริษัท พีพี สุราษฎร์ ซัพพลาย จำกัด';
 
 const TABLES = {
   bills: ['id', 'no', 'type', 'date', 'month', 'party', 'partyTax', 'desc', 'base', 'vat', 'total', 'claimMonth', 'vatClaim', 'kind', 'status', 'note', 'photos', 'createdAt'],
@@ -31,7 +33,9 @@ const INBOX_FOLDER = 'บิลจาก LINE';   // สร้างไว้ใ
 const NUM = ['base', 'vat', 'total', 'sales', 'outVat', 'purch', 'inVat', 'pay', 'penalty', 'fine', 'tax', 'openStock', 'closeStock', 'amount'];
 const BOOL = ['vatClaim', 'late', 'paid', 'notify'];
 
-function doGet() {
+function doGet(e) {
+  const p = (e && e.parameter) || {};
+  if (p.view && p.view === viewKey_()) return dashboard_();
   return ContentService.createTextOutput('สมุดบัญชีพร้อมใช้งาน').setMimeType(ContentService.MimeType.TEXT);
 }
 
@@ -56,8 +60,9 @@ function route_(req) {
     case 'put': return locked_(() => put_(req.table, req.row));
     case 'del': return locked_(() => del_(req.table, req.id));
     case 'photo': return savePhoto_(req.name, req.data);
-    case 'pdf': return savePdf_(req.name, req.data);
-    case 'qr': return saveQr_(req.name, req.data);
+    case 'pdf': return saveDoc_(req.name, req.data, 'application/pdf', req.kind, req.period, false);
+    case 'qr': return saveDoc_(req.name, req.data, 'image/jpeg', 'ภ.พ.30', req.period, true);
+    case 'doc': return saveDoc_(req.name, req.data, req.mime, req.kind, req.period, false);
     case 'notify': return notifyFiling_(req.id);
     default: throw new Error('ไม่รู้จักคำสั่ง');
   }
@@ -165,6 +170,28 @@ function docsFolder_() {
   return it.hasNext() ? it.next() : DriveApp.createFolder(DOCS_FOLDER);
 }
 
+// เก็บไฟล์แยกตามประเภทแบบและงวด เช่น ภ.พ.30/2569-11, ภ.ง.ด.50/2569
+function child_(parent, name) {
+  const it = parent.getFoldersByName(name);
+  return it.hasNext() ? it.next() : parent.createFolder(name);
+}
+function docFolder_(kind, period) {
+  const root = docsFolder_();
+  if (!kind) return root;
+  const k = child_(root, kind);
+  return period ? child_(k, String(period)) : k;
+}
+function saveDoc_(name, data, mime, kind, period, isPublic) {
+  if (!data) throw new Error('ไม่มีไฟล์');
+  mime = mime === 'application/pdf' ? mime : 'image/jpeg';
+  let n = String(name || 'เอกสาร').replace(/[\\/]/g, '-');
+  const ext = mime === 'application/pdf' ? '.pdf' : '.jpg';
+  if (n.slice(-4).toLowerCase() !== ext) n += ext;
+  const file = docFolder_(kind, period).createFile(Utilities.newBlob(Utilities.base64Decode(data), mime, n));
+  if (isPublic) file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);   // LINE ต้องดึงรูป QR ได้
+  return { id: file.getId() };
+}
+
 function savePdf_(name, data) {
   if (!data) throw new Error('ไม่มีไฟล์');
   let n = String(name || 'แบบ').replace(/[\\/]/g, '-');
@@ -215,7 +242,8 @@ function line_(e, key) {
   return ok_();
 }
 
-const MENU = { bill: 'ส่งบิล', out: 'จดรายจ่าย', inc: 'จดเงินเข้า', month: 'ยอดเดือนนี้', tax: 'ภาษีและการจ่ายเงิน', calc: 'คิดภาษี', help: 'วิธีใช้' };
+const MENU = { bill: 'ส่งบิล', out: 'จดรายจ่าย', book: 'สมุดบัญชี', month: 'ยอดเดือนนี้', tax: 'ภาษีและการจ่ายเงิน', calc: 'คิดภาษี', help: 'วิธีใช้' };
+const NO_ACCESS = '🔒 บัญชี LINE นี้ยังไม่ได้รับสิทธิ์ดูข้อมูลบริษัท\nแจ้งสำนักงานบัญชีให้เปิดสิทธิ์ก่อนนะครับ (ส่งบิลและจดรายจ่ายได้ตามปกติ)';
 
 function lineEvent_(ev, token) {
   if (ev.type === 'follow') { lineUser_(ev.source && ev.source.userId, token); return reply_(ev, token, [txt_(helpText_())]); }
@@ -238,14 +266,17 @@ function lineEvent_(ev, token) {
   if (m.type !== 'text') return reply_(ev, token, [txt_('ส่งได้เป็นรูปถ่ายบิล ไฟล์ PDF หรือข้อความครับ')]);
   const t = String(m.text || '').trim();
   if (t === MENU.bill) return reply_(ev, token, [txt_('📷 ถ่ายรูปบิลส่งมาได้เลยครับ บิลซื้อบิลขายรวมกันได้\nรูปละไม่เกิน 2–3 ใบ ให้เห็นเลขบิล วันที่ และยอดเงินชัด ๆ')]);
-  if (t === MENU.out || t === MENU.inc) {
-    cache.put('mode' + uid, t === MENU.out ? 'expense' : 'income', 900);
-    return reply_(ev, token, [txt_(t === MENU.out
-      ? '💸 พิมพ์รายการตามด้วยจำนวนเงิน เช่น\nค่าน้ำมัน 500\nค่าส่งของ 120\n(พิมพ์หลายบรรทัดได้ บรรทัดละรายการ)'
-      : '💰 พิมพ์ว่าเงินเข้าจากใคร ตามด้วยจำนวนเงิน เช่น\nรพ.ไชยา โอน 19,750\nขายเงินสด 2,400')]);
+  if (t === MENU.out) {
+    cache.put('mode' + uid, 'expense', 900);
+    return reply_(ev, token, [txt_('💸 พิมพ์รายการตามด้วยจำนวนเงิน เช่น\nค่าน้ำมัน 500\nค่าส่งของ 120\n(พิมพ์หลายบรรทัดได้ บรรทัดละรายการ)')]);
   }
-  if (t === MENU.month) return reply_(ev, token, [txt_(monthText_())]);
-  if (t === MENU.tax) return reply_(ev, token, taxMessages_());
+  if (t === MENU.month || t === MENU.tax || t === MENU.book) {
+    if (!allowed_(uid)) return reply_(ev, token, [txt_(NO_ACCESS)]);
+    if (t === MENU.month) return reply_(ev, token, [txt_(monthText_())]);
+    if (t === MENU.tax) return reply_(ev, token, taxMessages_());
+    return reply_(ev, token, [txt_('📒 สมุดบัญชี ' + COMPANY + '\nดูสรุปภาษีรายเดือน รายการบิล และเปิดไฟล์บิล/แบบ/ใบเสร็จได้ที่นี่ครับ\n' + WEBAPP_URL + '?view=' + viewKey_()
+      + '\n\nโฟลเดอร์เอกสารทั้งหมด:\nhttps://drive.google.com/drive/folders/' + DOCS_FOLDER_ID)]);
+  }
   if (t === MENU.help) return reply_(ev, token, [txt_(helpText_())]);
   if (t === MENU.calc) {
     cache.put('mode' + uid, 'calc', 900);
@@ -257,7 +288,6 @@ function lineEvent_(ev, token) {
   let mode = cache.get('mode' + uid);
   if (mode === 'calc') return reply_(ev, token, [txt_('ยังอ่านตัวเลขไม่ออกครับ ลองพิมพ์แบบ "ซื้อ 28,890 ขาย 30,000"')]);
   if (!mode && /^(จ่าย|ค่า)/.test(t) && amount_(t)) mode = 'expense';
-  if (!mode && /^(รับ|เงินเข้า|โอนเข้า)/.test(t) && amount_(t)) mode = 'income';
   if (mode) {
     const lines = t.split(/\n+/).map(x => x.trim()).filter(Boolean), done = [];
     lines.forEach((ln, i) => {
@@ -268,7 +298,7 @@ function lineEvent_(ev, token) {
     if (!done.length) return reply_(ev, token, [txt_('ยังไม่เห็นจำนวนเงินครับ ลองพิมพ์แบบ "ค่าน้ำมัน 500"')]);
     cache.remove('mode' + uid);
     const tot = monthAmount_(mode, at.slice(0, 7));
-    return reply_(ev, token, [txt_((mode === 'expense' ? '💸 จดรายจ่ายแล้ว\n' : '💰 จดเงินเข้าแล้ว\n') + done.join('\n')
+    return reply_(ev, token, [txt_('💸 จดรายจ่ายแล้ว\n' + done.join('\n')
       + '\n\nเดือนนี้รวม ' + fmt2_(tot) + ' บาท')]);
   }
   row.text = t.slice(0, 500);
@@ -350,7 +380,7 @@ function monthText_() {
     + 'ภาษีขาย ' + fmt2_(c.outVat) + '\nภาษีซื้อ ' + fmt2_(c.inVat) + '\n'
     + (c.pay >= 0 ? 'VAT ที่คาดว่าต้องจ่าย ' + fmt2_(c.pay) + ' บาท' : 'ภาษีซื้อมากกว่า ยกไปเดือนหน้า ' + fmt2_(-c.pay) + ' บาท')
     + (waiting ? '\n\n📷 บิลที่ส่งมารอลงสมุดอีก ' + waiting + ' ใบ (ยอดจะเปลี่ยนเมื่อลงครบ)' : '')
-    + (exp || inc ? '\n\n💸 รายจ่ายที่จดเดือนนี้ ' + fmt2_(exp) + ' บาท\n💰 เงินเข้าที่จดเดือนนี้ ' + fmt2_(inc) + ' บาท' : '');
+    + (exp ? '\n\n💸 รายจ่ายที่จดเดือนนี้ ' + fmt2_(exp) + ' บาท' : '');
 }
 
 function qrUrl_(id) { return 'https://lh3.googleusercontent.com/d/' + id; }
@@ -378,7 +408,7 @@ function helpText_() {
   return 'สวัสดีครับ 🙏 ระบบรับบิลของสำนักงานบัญชี\n\n'
     + '📷 ส่งบิล — ถ่ายรูปบิลซื้อ/ขายส่งมาได้เลย รวมกันได้ รูปละ 2–3 ใบ ให้เห็นเลขบิล วันที่ ยอดเงิน ชัด ๆ\n'
     + '💸 จดรายจ่าย — ค่าใช้จ่ายที่ไม่มีบิล เช่น "ค่าน้ำมัน 500"\n'
-    + '💰 จดเงินเข้า — เช่น "รพ.ไชยา โอน 19,750"\n'
+    + '📒 สมุดบัญชี — ดูสรุปรายเดือน รายการบิล และไฟล์บิล/แบบ/ใบเสร็จ\n'
     + '📊 ยอดเดือนนี้ — ดู VAT ที่คาดว่าต้องจ่าย\n'
     + '🧾 ภาษีและการจ่ายเงิน — ดูกำหนดยื่น และ QR สำหรับจ่ายภาษี\n'
     + '🧮 คิดภาษี — พิมพ์ "ซื้อ 28,890 ขาย 30,000" แล้วบอทคิด VAT ให้\n'
@@ -391,18 +421,11 @@ function lineUser_(uid, token) {
   try {
     locked_(() => {
       const sh = sheet_('lineusers'), r = rowIndex_(sh, uid), now = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd HH:mm');
-      if (r < 0) put_('lineusers', { id: uid, name: name, notify: true, last: now });
+      if (r < 0) put_('lineusers', { id: uid, name: name, notify: false, last: now });   // สำนักงานบัญชีเปิดสิทธิ์ในเว็บ
       else sh.getRange(r, 2, 1, 3).setValues([[name, sh.getRange(r, 3).getValue() === true, now]]);
     });
   } catch (e) { console.error(e); }
   return name;
-}
-
-function saveQr_(name, data) {
-  if (!data) throw new Error('ไม่มีรูป');
-  const file = docsFolder_().createFile(Utilities.newBlob(Utilities.base64Decode(data), 'image/jpeg', String(name || 'QR') + '.jpg'));
-  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);   // LINE ต้องดึงรูปได้
-  return { id: file.getId() };
 }
 
 function notifyFiling_(id) {
@@ -431,7 +454,7 @@ function notifyFiling_(id) {
 function setupRichMenu() {
   const token = PropertiesService.getScriptProperties().getProperty('LINE_TOKEN');
   const W = 2500, H = 1686, cw = Math.round(W / 3), ch = H / 2;
-  const labels = [MENU.bill, MENU.out, MENU.inc, MENU.month, MENU.tax, MENU.calc];
+  const labels = [MENU.bill, MENU.out, MENU.book, MENU.month, MENU.tax, MENU.calc];
   const areas = labels.map((t, i) => ({ bounds: { x: (i % 3) * cw, y: Math.floor(i / 3) * ch, width: i % 3 === 2 ? W - 2 * cw : cw, height: ch }, action: { type: 'message', text: t } }));
   const api = (path, opt) => UrlFetchApp.fetch('https://api.line.me/v2/bot/' + path, Object.assign({ headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true }, opt));
   const old = JSON.parse(api('richmenu/list', {}).getContentText()).richmenus || [];
@@ -462,4 +485,70 @@ function lineName_(userId, token) {
 function countToday_(day) {
   const v = sheet_('inbox').getDataRange().getDisplayValues();
   return v.filter(r => String(r[1]).slice(0, 10) === day && r[4]).length;
+}
+
+/* ---------- สิทธิ์ + หน้าสมุดบัญชีสำหรับเจ้าของ (อ่านอย่างเดียว) ---------- */
+function allowed_(uid) {
+  if (!uid) return false;
+  const sh = sheet_('lineusers'), r = rowIndex_(sh, uid);
+  return r > 0 && sh.getRange(r, 3).getValue() === true;
+}
+function viewKey_() {
+  const props = PropertiesService.getScriptProperties();
+  let k = props.getProperty('VIEW_KEY');
+  if (!k) { k = Utilities.getUuid().replace(/-/g, ''); props.setProperty('VIEW_KEY', k); }
+  return k;
+}
+function folderUrl_(path) {   // path = ['ภ.พ.30','2569-11'] → ลิงก์ หรือ '' ถ้ายังไม่มีโฟลเดอร์
+  const cache = CacheService.getScriptCache(), key = 'f' + path.join('/');
+  const hit = cache.get(key); if (hit) return hit === '-' ? '' : hit;
+  let f = docsFolder_();
+  for (let i = 0; i < path.length; i++) { const it = f.getFoldersByName(path[i]); if (!it.hasNext()) { cache.put(key, '-', 600); return ''; } f = it.next(); }
+  const url = 'https://drive.google.com/drive/folders/' + f.getId(); cache.put(key, url, 21600); return url;
+}
+function esc_(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+function dashboard_() {
+  const D = readAll_(), d = now_(), cur = beKey_(d), y = cur.slice(0, 4);
+  const keys = {}; D.bills.forEach(b => { const k = b.claimMonth && b.claimMonth !== 'ยังไม่ยื่น' ? b.claimMonth : b.month; if (k) keys[k] = 1; });
+  D.filings.forEach(f => keys[f.id] = 1); keys[cur] = 1;
+  const months = Object.keys(keys).filter(k => /^\d{4}-\d{2}$/.test(k)).sort().reverse();
+  const a = (u, t) => u ? '<a href="' + u + '" target="_blank">' + t + '</a>' : '<span class="mute">–</span>';
+  let rows = '', tS = 0, tO = 0, tP = 0, tI = 0;
+  months.forEach(k => {
+    const c = vatCalc_(D, k), f = D.filings.find(x => x.id === k);
+    const pay = f ? Number(f.pay) : c.pay;
+    const st = f ? (Number(f.pay) > 0 ? (f.paid ? '<b class="ok">ยื่น · จ่ายแล้ว</b>' : '<b class="warn">ยื่นแล้ว · รอจ่าย</b>') : '<b class="ok">ยื่นแล้ว</b>') : (k === cur ? '<span class="mute">กำลังสะสม</span>' : '<b class="warn">ยังไม่ยื่น</b>');
+    if (k.slice(0, 4) === y) { tS += c.sales; tO += c.outVat; tP += c.purch; tI += c.inVat; }
+    const ce = (Number(k.slice(0, 4)) - 543) + k.slice(4);
+    const bills = D.bills.filter(b => (b.claimMonth && b.claimMonth !== 'ยังไม่ยื่น' ? b.claimMonth : b.month) === k)
+      .sort((p, q) => String(p.date || '').localeCompare(String(q.date || '')));
+    const list = bills.map(b => '<tr><td>' + esc_(b.date ? b.date.slice(8) + '/' + b.date.slice(5, 7) : '–') + '</td><td>' + esc_(b.type) + '</td><td>' + esc_(b.no) + '</td><td>' + esc_(b.party)
+      + '</td><td class="n">' + fmt2_(b.base) + '</td><td class="n">' + fmt2_(b.vat) + '</td></tr>').join('');
+    rows += '<details' + (k === months[0] ? ' open' : '') + '><summary><span class="m">' + mName_(k) + '</span><span class="n">' + (pay >= 0 ? fmt2_(pay) : '(' + fmt2_(-pay) + ')') + '</span>' + st + '</summary>'
+      + '<div class="body"><div class="kv"><span>ภาษีขาย</span><b>' + fmt2_(f ? f.outVat : c.outVat) + '</b><span>ภาษีซื้อ</span><b>' + fmt2_(f ? f.inVat : c.inVat) + '</b>'
+      + '<span>ยอดขาย</span><b>' + fmt2_(c.sales) + '</b><span>ยอดซื้อ</span><b>' + fmt2_(c.purch) + '</b></div>'
+      + '<p class="links">📷 ' + a(folderUrl_([INBOX_FOLDER, k]), 'รูปบิลที่ส่งเดือนนี้') + ' &nbsp; 🧾 ' + a(folderUrl_(['ภ.พ.30', k]), 'แบบ ภ.พ.30 · ใบเสร็จ') + '</p>'
+      + (list ? '<table><tr><th>วันที่</th><th></th><th>เลขที่</th><th>คู่ค้า</th><th>มูลค่า</th><th>VAT</th></tr>' + list + '</table>' : '<p class="mute">ยังไม่มีบิลในสมุด</p>')
+      + '</div></details>';
+  });
+  const html = '<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+    + '<title>สมุดบัญชี</title><style>'
+    + 'body{margin:0;font-family:system-ui,-apple-system,"Sukhumvit Set","Noto Sans Thai",sans-serif;background:#f4f1e8;color:#1d2a20;font-size:15px}'
+    + 'header{background:#2f4a35;color:#f4f1e8;padding:18px 16px}header h1{margin:0;font-size:20px}header p{margin:4px 0 0;opacity:.8;font-size:13px}'
+    + 'main{padding:12px;max-width:760px;margin:auto}.card{background:#fbfaf5;border:1px solid #d9d4c3;border-radius:6px;padding:12px;margin-bottom:12px}'
+    + 'h2{font-size:15px;margin:0 0 8px}.kv{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:4px 10px;font-size:14px}.kv b{text-align:right;font-variant-numeric:tabular-nums}'
+    + 'details{background:#fbfaf5;border:1px solid #d9d4c3;border-radius:6px;margin-bottom:8px}summary{display:flex;gap:10px;align-items:center;padding:12px;cursor:pointer;list-style:none}'
+    + 'summary .m{font-weight:600;min-width:86px}summary .n{margin-left:auto;font-variant-numeric:tabular-nums}.body{padding:0 12px 12px}'
+    + 'table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}td,th{padding:5px 4px;border-bottom:1px solid #e6e1d2;text-align:left}th{color:#6b7a6d;font-weight:500}.n{text-align:right;font-variant-numeric:tabular-nums}'
+    + '.ok{color:#2f6b3f;font-size:12px}.warn{color:#9c3b2e;font-size:12px}.mute{color:#6b7a6d;font-size:13px}a{color:#2f4a35}.links{font-size:14px;margin:10px 0 0}'
+    + '</style></head><body><header><h1>📒 สมุดบัญชี</h1><p>' + COMPANY + ' · เลขผู้เสียภาษี 0845566019067</p></header><main>'
+    + '<div class="card"><h2>ปี ' + y + ' (ตามบิลในสมุด)</h2><div class="kv"><span>ยอดขาย</span><b>' + fmt2_(tS) + '</b><span>ภาษีขาย</span><b>' + fmt2_(tO) + '</b>'
+    + '<span>ยอดซื้อ</span><b>' + fmt2_(tP) + '</b><span>ภาษีซื้อ</span><b>' + fmt2_(tI) + '</b></div></div>'
+    + '<div class="card"><h2>เอกสาร</h2><p class="links">📁 ' + a('https://drive.google.com/drive/folders/' + DOCS_FOLDER_ID, 'โฟลเดอร์ทั้งหมด') + ' &nbsp; 🧾 ' + a(folderUrl_(['ภ.พ.30']), 'ภ.พ.30') + ' &nbsp; 📄 '
+    + a(folderUrl_(['ภ.ง.ด.51']), 'ภ.ง.ด.51') + ' &nbsp; 📄 ' + a(folderUrl_(['ภ.ง.ด.50']), 'ภ.ง.ด.50') + ' &nbsp; 📷 ' + a(folderUrl_([INBOX_FOLDER]), 'รูปบิลทั้งหมด') + '</p>'
+    + '<p class="mute">เปิดไฟล์ได้ด้วยบัญชี Google ที่สำนักงานบัญชีแชร์ให้</p></div>'
+    + '<h2>รายเดือน (ภาษีที่ต้องชำระ)</h2>' + rows
+    + '<p class="mute" style="text-align:center;margin:20px 0">ข้อมูล ณ ' + Utilities.formatDate(new Date(), 'Asia/Bangkok', 'dd/MM/yyyy HH:mm') + ' · อ่านอย่างเดียว</p></main></body></html>';
+  return HtmlService.createHtmlOutput(html).setTitle('สมุดบัญชี').addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }

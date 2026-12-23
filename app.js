@@ -70,8 +70,8 @@ function readPdf(file) {
 async function savePdfDoc(file, kind, period, ref, date) {
   const data = await readPdf(file);
   const name = `${kind.replace(/\./g, "")}-${period}${ref ? "-" + ref : ""}.pdf`;
-  const r = await api("pdf", {name, data});
-  const row = {id: newId("d"), kind, period, ref, date, file: r.id, note: ""};
+  const r = await api("pdf", {name, data, kind, period});
+  const row = {id: newId("d"), kind, period, ref, date, file: r.id, note: "แบบ"};
   await put("docs", row); return row;
 }
 function monthCalc(k) {
@@ -293,7 +293,7 @@ $("vatTbl").addEventListener("click", e => {
   $("g_sales").value = fm(v("sales", c.sales)); $("g_outVat").value = fm(v("outVat", c.outVat)); $("g_purch").value = fm(v("purch", c.purch)); $("g_inVat").value = fm(v("inVat", c.inVat));
   $("g_penalty").value = fm(v("penalty", 0)); $("g_fine").value = fm(v("fine", 0)); $("g_date").value = v("date", today()); $("g_ref").value = v("ref", ""); $("g_late").checked = !!f.late;
   $("g_pdf").value = ""; const have = docsOf("ภ.พ.30", k); $("g_pdfHave").innerHTML = have.length ? "แนบไว้แล้ว: " + pdfLinks(have) : "ยังไม่ได้แนบแบบ";
-  $("g_qr").value = ""; $("g_paid").checked = !!f.paid;
+  $("g_qr").value = ""; $("g_rcpt").value = ""; $("g_paid").checked = !!f.paid;
   $("g_qrHave").innerHTML = (f.qr ? `มี QR แล้ว: <a class="pdf" href="${driveUrl(f.qr)}" target="_blank" rel="noopener">ดู QR</a> ` : "ยังไม่มี QR ชำระเงิน ") + (f.sentAt ? `· ส่งทาง LINE แล้ว ${esc(f.sentAt)}` : "");
   $("g_notify").hidden = !filing(k);
   $("g_del").hidden = !filing(k); $("fileForm").hidden = false; $("fileForm").scrollIntoView({behavior: "smooth"});
@@ -317,7 +317,11 @@ $("fileForm").addEventListener("submit", async e => {
     const f = $("g_pdf").files[0];
     if (f) { btn.textContent = "กำลังอัปโหลดแบบ…"; await savePdfDoc(f, "ภ.พ.30", fileKey, row.ref, row.date); }
     const q = $("g_qr").files[0];
-    if (q) { btn.textContent = "กำลังอัปโหลด QR…"; const r = await api("qr", {name: `QR-ภพ30-${fileKey}`, data: await shrink(q)}); row.qr = r.id; }
+    if (q) { btn.textContent = "กำลังอัปโหลด QR…"; const r = await api("qr", {name: `QR-ภพ30-${fileKey}`, data: await shrink(q), period: fileKey}); row.qr = r.id; }
+    const rc = $("g_rcpt").files[0];
+    if (rc) { btn.textContent = "กำลังอัปโหลดใบเสร็จ…"; const isPdf = rc.type === "application/pdf" || /\.pdf$/i.test(rc.name);
+      const r = await api("doc", {name: `ใบเสร็จ-ภพ30-${fileKey}`, data: isPdf ? await readPdf(rc) : await shrink(rc), mime: isPdf ? "application/pdf" : "image/jpeg", kind: "ภ.พ.30", period: fileKey});
+      await put("docs", {id: newId("d"), kind: "ภ.พ.30", period: fileKey, ref: row.ref, date: row.date, file: r.id, note: "ใบเสร็จ"}); }
     await put("filings", row); $("fileForm").hidden = true; flash(`บันทึกการยื่นเดือน ${mName(fileKey)}แล้ว`);
   } catch (err) { flash(err.message, true); }
   finally { btn.disabled = false; btn.textContent = "บันทึกการยื่น"; }
@@ -363,7 +367,7 @@ $("inboxList").addEventListener("click", async e => {
 const periodName = d => d.kind === "ภ.พ.30" ? mName(d.period) : (d.period ? "ปี " + d.period : "–");
 function renderDocs() {
   const list = [...(D.docs || [])].sort((a, b) => (b.period || "").localeCompare(a.period || "") || a.kind.localeCompare(b.kind));
-  $("docTbl").tBodies[0].innerHTML = list.map(d => `<tr><td>${esc(d.kind)}</td><td>${esc(periodName(d))}</td><td class="mono">${esc(d.ref)}</td><td>${dTh(d.date)}</td>
+  $("docTbl").tBodies[0].innerHTML = list.map(d => `<tr><td>${esc(d.kind)}${d.note && d.note !== "แบบ" ? ` <span class="who">${esc(d.note)}</span>` : ""}</td><td>${esc(periodName(d))}</td><td class="mono">${esc(d.ref)}</td><td>${dTh(d.date)}</td>
     <td>${d.file ? `<a class="pdf" href="${driveUrl(d.file)}" target="_blank" rel="noopener">เปิด PDF</a>` : "–"}</td><td><button type="button" class="danger" data-doc="${esc(d.id)}">ลบ</button></td></tr>`).join("")
     || `<tr><td colspan="6">ยังไม่มีแบบในแฟ้ม</td></tr>`;
 }

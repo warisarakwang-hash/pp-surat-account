@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 
@@ -75,7 +75,7 @@
       <div class="inbox-tools"><label class="check"><input type="checkbox" id="inboxAll"> แสดงที่ลงแล้วด้วย</label></div>
       <ul class="inbox" id="inboxList"></ul>
       <h3 class="sec3">ผู้รับแจ้งเตือนทาง LINE</h3>
-      <p class="sub">คนที่แอด LINE "ทำบัญชี" (@762rgzmw) จะขึ้นที่นี่ ติ๊กคนที่ให้ได้รับสรุปภาษีและ QR ชำระเงิน</p>
+      <p class="sub">คนที่แอด LINE "ทำบัญชี" (@762rgzmw) จะขึ้นที่นี่ ติ๊กเพื่อ<b>อนุญาต</b>ให้ดูสมุดบัญชี ยอดภาษี และรับสรุปภาษี + QR ชำระเงิน (คนที่ไม่ได้ติ๊กยังส่งบิลได้)</p>
       <div id="lineUsers" class="lineusers"></div>
     </section>
 
@@ -178,6 +178,7 @@
           <label>เลขอ้างอิงแบบ<input id="g_ref" class="mono"></label>
           <label>แนบแบบที่ยื่น (PDF)<input id="g_pdf" type="file" accept="application/pdf,.pdf"></label>
           <label>QR / ใบแจ้งชำระเงิน (รูป)<input id="g_qr" type="file" accept="image/*"></label>
+          <label>ใบเสร็จรับเงิน (PDF หรือรูป)<input id="g_rcpt" type="file" accept="application/pdf,.pdf,image/*"></label>
         </div>
         <p class="sub" id="g_pdfHave"></p>
         <p class="sub" id="g_qrHave"></p>
@@ -187,7 +188,7 @@
       </form>
 
       <h2 class="sec">แฟ้มแบบที่ยื่นแล้ว</h2>
-      <p class="sub">ภ.พ.30 · ภ.ง.ด.50 · ภ.ง.ด.51 ไฟล์เก็บใน Google Drive โฟลเดอร์ "แบบที่ยื่นแล้ว พีพี สุราษฎร์ ซัพพลาย"</p>
+      <p class="sub">ไฟล์เก็บใน Google Drive โฟลเดอร์ "0845566019067 พีพี สุราษฎร์ ซัพพลาย" แยกเป็น ภ.พ.30 / ภ.ง.ด.50 / ภ.ง.ด.51 และแยกตามเดือนหรือปี</p>
       <div class="scroll">
         <table class="ledger compact" id="docTbl">
           <thead><tr><th>แบบ</th><th>งวด</th><th>เลขอ้างอิง</th><th>วันที่ยื่น</th><th>ไฟล์</th><th></th></tr></thead>
@@ -263,6 +264,6 @@
 <dialog id="confirm"><form method="dialog"><p id="confirmText"></p><div class="actions"><button value="no" class="quiet">ยกเลิก</button><button value="yes" class="danger">ยืนยัน</button></div></form></dialog>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
-<script src="app.js?v=6" defer></script>
+<script src="app.js?v=7" defer></script>
 </body>
 </html>
