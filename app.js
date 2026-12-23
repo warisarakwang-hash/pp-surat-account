@@ -21,7 +21,7 @@ const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slic
 
 let cfg = {}; try { cfg = JSON.parse(localStorage.getItem(CFG_KEY) || "{}"); } catch (e) {}
 cfg.url ||= DEFAULT_URL;
-let D = {bills: [], filings: [], wht: [], settings: [], docs: []};
+let D = {bills: [], filings: [], wht: [], settings: [], docs: [], inbox: []};
 
 /* ---------- connection ---------- */
 async function api(action, extra = {}) {
@@ -34,7 +34,7 @@ async function api(action, extra = {}) {
 }
 async function load() {
   $("homeSub").textContent = "กำลังเปิดสมุด…";
-  try { D = await api("all"); D.docs ||= []; renderAll(); flash(""); }
+  try { D = await api("all"); D.docs ||= []; D.inbox ||= []; renderAll(); flash(""); }
   catch (e) { $("homeSub").textContent = "เปิดข้อมูลไม่ได้"; flash(e.message, true); if (!cfg.key) openSetup(); }
 }
 async function put(table, row) { await api("put", {table, row}); const list = D[table]; const i = list.findIndex(x => x.id === row.id); if (i >= 0) list[i] = row; else list.push(row); renderAll(); }
@@ -50,7 +50,7 @@ function route() {
   VIEWS.forEach(x => $("v-" + x).hidden = x !== v);
   document.querySelectorAll(".tabs a").forEach(a => a.setAttribute("aria-current", a.getAttribute("href") === "#" + v ? "page" : "false"));
 }
-addEventListener("hashchange", () => { route(); scrollTo(0, 0); });
+addEventListener("hashchange", () => { route(); const h = location.hash.slice(1), el = !VIEWS.includes(h) && h && document.getElementById(h); el ? el.scrollIntoView({behavior: "smooth"}) : scrollTo(0, 0); });
 
 /* ---------- tax logic ---------- */
 const claimOf = b => b.claimMonth || b.month;
@@ -131,6 +131,8 @@ function renderHome() {
   if (unf.length) todo.push([`บิลขายยังไม่ได้ยื่น ${unf.length} ใบ`, "#bills", fm(unf.reduce((a, b) => a + num(b.vat), 0)) + " VAT"]);
   const nodate = D.bills.filter(b => b.type === "ขาย" && !b.date);
   if (nodate.length) todo.push([`บิลขายไม่ลงวันที่ ${nodate.length} ใบ`, "#bills", ""]);
+  const newIn = (D.inbox || []).filter(x => x.status === "ใหม่" && x.file);
+  if (newIn.length) todo.unshift([`บิลใหม่จาก LINE ${newIn.length} ใบ รอลงสมุด`, "#inbox", ""]);
   const bad = D.bills.filter(b => b.status === "ห้ามใช้" || b.status === "มีปัญหา");
   if (bad.length) todo.push([`บิลที่สถานะมีปัญหา/ห้ามใช้ ${bad.length} ใบ`, "#bills", ""]);
   $("todo").innerHTML = todo.map(([a, h, v]) => `<li><a href="${h}">${esc(a)}</a><span class="mono">${esc(v)}</span></li>`).join("") || `<li>ไม่มีเรื่องค้าง</li>`;
@@ -307,6 +309,30 @@ $("fileForm").addEventListener("submit", async e => {
 });
 $("g_del").addEventListener("click", async () => { if (await confirmBox(`ลบข้อมูลการยื่นเดือน ${mName(fileKey)}?`)) { try { await del("filings", fileKey); $("fileForm").hidden = true; } catch (err) { flash(err.message, true); } } });
 
+/* ---------- บิลเข้าจาก LINE ---------- */
+function renderInbox() {
+  const all = $("inboxAll").checked, list = [...(D.inbox || [])].sort((x, y) => String(y.at).localeCompare(String(x.at)));
+  const show = list.filter(x => all || x.status === "ใหม่");
+  const nNew = list.filter(x => x.status === "ใหม่" && x.file).length;
+  $("inboxCount").textContent = nNew ? `ใหม่ ${nNew} ใบ` : "";
+  $("inboxList").innerHTML = show.map(x => {
+    const pic = x.file ? (x.type === "image"
+      ? `<a href="${driveUrl(x.file)}" target="_blank" rel="noopener"><img loading="lazy" src="https://drive.google.com/thumbnail?id=${encodeURIComponent(x.file)}&sz=w400" alt="รูปบิล"></a>`
+      : `<a class="pdf" href="${driveUrl(x.file)}" target="_blank" rel="noopener">เปิดไฟล์</a>`) : `<span class="memo">“${esc(x.text)}”</span>`;
+    const done = x.status !== "ใหม่";
+    return `<li class="${done ? "done" : ""}">${pic}<div class="meta"><span class="mono">${esc(String(x.at).slice(5).replace("-", "/"))}</span> ${esc(x.from || "")}
+      ${done ? `<span class="flag ok">${esc(x.status)}</span>` : ""}</div>
+      <div class="acts">${done ? `<button type="button" class="quiet" data-in="${esc(x.id)}" data-st="ใหม่">ย้อนกลับ</button>`
+        : `<button type="button" data-in="${esc(x.id)}" data-st="ลงแล้ว">ลงแล้ว</button><button type="button" class="quiet" data-in="${esc(x.id)}" data-st="ไม่ใช่บิล">ไม่ใช่บิล</button>`}</div></li>`;
+  }).join("") || `<li class="empty">${all ? "ยังไม่มีอะไรส่งเข้ามา" : "ไม่มีบิลค้าง 🎉"}</li>`;
+}
+$("inboxAll").addEventListener("input", renderInbox);
+$("inboxList").addEventListener("click", async e => {
+  const id = e.target.dataset.in, st = e.target.dataset.st; if (!id) return;
+  const x = (D.inbox || []).find(r => r.id === id); if (!x) return;
+  try { await put("inbox", {...x, status: st}); } catch (err) { flash(err.message, true); }
+});
+
 /* ---------- แฟ้มแบบที่ยื่นแล้ว ---------- */
 const periodName = d => d.kind === "ภ.พ.30" ? mName(d.period) : (d.period ? "ปี " + d.period : "–");
 function renderDocs() {
@@ -369,12 +395,12 @@ $("setupForm").addEventListener("submit", async e => {
   e.preventDefault();
   const old = cfg; cfg = {url: $("cfgUrl").value.trim(), key: $("cfgKey").value};
   $("cfgSave").disabled = true; $("cfgMsg").textContent = "กำลังทดสอบ…"; $("cfgMsg").classList.remove("bad");
-  try { D = await api("all"); D.docs ||= []; try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (err) {} $("setup").close(); renderAll(); flash("เชื่อมต่อแล้ว"); }
+  try { D = await api("all"); D.docs ||= []; D.inbox ||= []; try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (err) {} $("setup").close(); renderAll(); flash("เชื่อมต่อแล้ว"); }
   catch (err) { cfg = old; $("cfgMsg").textContent = err.message; $("cfgMsg").classList.add("bad"); }
   finally { $("cfgSave").disabled = false; }
 });
 
-function renderAll() { fillSelects(); renderHome(); renderBills(); renderVat(); renderDocs(); renderPL(); }
+function renderAll() { fillSelects(); renderHome(); renderBills(); renderVat(); renderDocs(); renderInbox(); renderPL(); }
 
 route(); fillForm(); load();
 })();

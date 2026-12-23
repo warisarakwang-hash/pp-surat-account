@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 
@@ -69,6 +69,11 @@
           <dl class="kv" id="yearKv"></dl>
         </div>
       </div>
+
+      <h2 class="sec" id="inbox">บิลเข้าจาก LINE <span class="who" id="inboxCount"></span></h2>
+      <p class="sub">เจ้าของส่งรูปบิลเข้า LINE OA แล้วจะขึ้นที่นี่ ลงสมุดแล้วกด "ลงแล้ว" · รูปอยู่ใน Drive โฟลเดอร์ "บิลจาก LINE"</p>
+      <div class="inbox-tools"><label class="check"><input type="checkbox" id="inboxAll"> แสดงที่ลงแล้วด้วย</label></div>
+      <ul class="inbox" id="inboxList"></ul>
     </section>
 
     <!-- ลงบิล -->
@@ -252,6 +257,6 @@
 <dialog id="confirm"><form method="dialog"><p id="confirmText"></p><div class="actions"><button value="no" class="quiet">ยกเลิก</button><button value="yes" class="danger">ยืนยัน</button></div></form></dialog>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
-<script src="app.js?v=3" defer></script>
+<script src="app.js?v=4" defer></script>
 </body>
 </html>

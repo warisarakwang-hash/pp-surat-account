@@ -23,8 +23,10 @@ const TABLES = {
   filings: ['id', 'sales', 'outVat', 'purch', 'inVat', 'pay', 'penalty', 'fine', 'date', 'ref', 'late'],
   wht: ['id', 'date', 'payer', 'base', 'tax'],
   settings: ['id', 'openStock', 'closeStock'],
-  docs: ['id', 'kind', 'period', 'ref', 'date', 'file', 'note']
+  docs: ['id', 'kind', 'period', 'ref', 'date', 'file', 'note'],
+  inbox: ['id', 'at', 'from', 'type', 'file', 'text', 'status', 'note']
 };
+const INBOX_FOLDER = 'บิลจาก LINE';   // สร้างไว้ในโฟลเดอร์แบบที่ยื่นแล้ว
 const NUM = ['base', 'vat', 'total', 'sales', 'outVat', 'purch', 'inVat', 'pay', 'penalty', 'fine', 'tax', 'openStock', 'closeStock'];
 const BOOL = ['vatClaim', 'late'];
 
@@ -35,6 +37,8 @@ function doGet() {
 function doPost(e) {
   let res;
   try {
+    const p = (e && e.parameter) || {};
+    if (p.line) return line_(e, p.line);
     const req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (PASSCODE === 'ตั้งรหัสของคุณตรงนี้' || PASSCODE.length < 8) throw new Error('ยังไม่ได้ตั้งรหัสผ่านในสคริปต์');
     if (String(req.key || '') !== PASSCODE) throw new Error('รหัสผ่านไม่ถูกต้อง');
@@ -162,4 +166,91 @@ function savePdf_(name, data) {
   if (!/\.pdf$/i.test(n)) n += '.pdf';
   const file = docsFolder_().createFile(Utilities.newBlob(Utilities.base64Decode(data), 'application/pdf', n));
   return { id: file.getId() };
+}
+
+/* ---------- LINE OA: เจ้าของส่งรูปบิล → เก็บลง Drive + ตาราง inbox ---------- */
+// ตั้งค่าครั้งเดียว: Project Settings > Script properties ใส่ LINE_TOKEN (Channel access token)
+// แล้วรันฟังก์ชัน setupLine เพื่อดูลิงก์ Webhook ที่ต้องเอาไปใส่ใน LINE Developers
+function setupLine() {
+  const props = PropertiesService.getScriptProperties();
+  let key = props.getProperty('LINE_HOOK_KEY');
+  if (!key) { key = Utilities.getUuid().replace(/-/g, ''); props.setProperty('LINE_HOOK_KEY', key); }
+  sheet_('inbox');
+  inboxFolder_();
+  const url = ScriptApp.getService().getUrl();
+  Logger.log('Webhook URL: ' + (url || '(ยังไม่ได้ Deploy เป็นเว็บแอป)') + '?line=' + key);
+  Logger.log(props.getProperty('LINE_TOKEN') ? 'มี LINE_TOKEN แล้ว' : 'ยังไม่มี LINE_TOKEN ใน Script properties');
+  return url + '?line=' + key;
+}
+
+function inboxFolder_() {
+  const parent = docsFolder_();
+  const it = parent.getFoldersByName(INBOX_FOLDER);
+  return it.hasNext() ? it.next() : parent.createFolder(INBOX_FOLDER);
+}
+
+function ok_() { return ContentService.createTextOutput('ok'); }
+
+function line_(e, key) {
+  const props = PropertiesService.getScriptProperties();
+  if (key !== props.getProperty('LINE_HOOK_KEY')) return ok_();
+  const token = props.getProperty('LINE_TOKEN');
+  let body = {};
+  try { body = JSON.parse(e.postData.contents || '{}'); } catch (err) { return ok_(); }
+  (body.events || []).forEach(ev => {
+    try { lineEvent_(ev, token); } catch (err) { console.error(err); }
+  });
+  return ok_();
+}
+
+function lineEvent_(ev, token) {
+  if (ev.type !== 'message' || !token) return;
+  const m = ev.message, src = ev.source || {}, at = Utilities.formatDate(new Date(ev.timestamp || Date.now()), 'Asia/Bangkok', "yyyy-MM-dd HH:mm");
+  const who = lineName_(src.userId, token);
+  const row = { id: 'l' + m.id, at: at, from: who, type: m.type, file: '', text: '', status: 'ใหม่', note: '' };
+  let reply = '';
+  if (m.type === 'image' || m.type === 'file') {
+    const res = UrlFetchApp.fetch('https://api-data.line.me/v2/bot/message/' + m.id + '/content',
+      { headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200) { reply = 'รับไฟล์ไม่สำเร็จ ลองส่งใหม่อีกครั้งนะครับ'; }
+    else {
+      const blob = res.getBlob();
+      const ext = m.type === 'file' ? '' : '.jpg';
+      blob.setName((m.fileName || ('บิล-' + at.replace(/[: ]/g, '') + '-' + m.id)) + ext);
+      row.file = inboxFolder_().createFile(blob).getId();
+      locked_(() => put_('inbox', row));
+      const today = countToday_(at.slice(0, 10));
+      reply = 'ได้รับบิลแล้ว ✅ (วันนี้ ' + today + ' ใบ)\nถ้ามีหมายเหตุ เช่น ขายให้ใคร ซื้ออะไร พิมพ์ตามมาได้เลยครับ';
+    }
+  } else if (m.type === 'text') {
+    row.text = String(m.text || '').slice(0, 500);
+    locked_(() => put_('inbox', row));
+    reply = 'จดหมายเหตุไว้แล้วครับ 📝';
+  } else {
+    reply = 'ส่งได้เป็นรูปถ่ายบิล ไฟล์ PDF หรือข้อความครับ';
+  }
+  if (reply && ev.replyToken) {
+    UrlFetchApp.fetch('https://api.line.me/v2/bot/message/reply', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { Authorization: 'Bearer ' + token },
+      payload: JSON.stringify({ replyToken: ev.replyToken, messages: [{ type: 'text', text: reply }] })
+    });
+  }
+}
+
+function lineName_(userId, token) {
+  if (!userId) return '';
+  const cache = CacheService.getScriptCache(), hit = cache.get('n' + userId);
+  if (hit) return hit;
+  try {
+    const r = UrlFetchApp.fetch('https://api.line.me/v2/bot/profile/' + userId, { headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true });
+    const n = r.getResponseCode() === 200 ? JSON.parse(r.getContentText()).displayName : userId.slice(-6);
+    cache.put('n' + userId, n, 21600);
+    return n;
+  } catch (err) { return userId.slice(-6); }
+}
+
+function countToday_(day) {
+  const v = sheet_('inbox').getDataRange().getDisplayValues();
+  return v.filter(r => String(r[1]).slice(0, 10) === day && r[4]).length;
 }
