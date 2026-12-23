@@ -421,7 +421,7 @@ function lineUser_(uid, token) {
   try {
     locked_(() => {
       const sh = sheet_('lineusers'), r = rowIndex_(sh, uid), now = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd HH:mm');
-      if (r < 0) put_('lineusers', { id: uid, name: name, notify: false, last: now });   // สำนักงานบัญชีเปิดสิทธิ์ในเว็บ
+      if (r < 0) put_('lineusers', { id: uid, name: name, notify: true, last: now });   // ใช้กันแค่สำนักงานบัญชี + เจ้าของ: อนุญาตทุกคน
       else sh.getRange(r, 2, 1, 3).setValues([[name, sh.getRange(r, 3).getValue() === true, now]]);
     });
   } catch (e) { console.error(e); }
@@ -488,11 +488,7 @@ function countToday_(day) {
 }
 
 /* ---------- สิทธิ์ + หน้าสมุดบัญชีสำหรับเจ้าของ (อ่านอย่างเดียว) ---------- */
-function allowed_(uid) {
-  if (!uid) return false;
-  const sh = sheet_('lineusers'), r = rowIndex_(sh, uid);
-  return r > 0 && sh.getRange(r, 3).getValue() === true;
-}
+function allowed_(uid) { return true; }   // ทุกคนที่แอด OA ดูข้อมูลได้ (ถ้าวันหลังต้องการจำกัด ให้เช็กคอลัมน์ notify ใน lineusers)
 function viewKey_() {
   const props = PropertiesService.getScriptProperties();
   let k = props.getProperty('VIEW_KEY');
@@ -547,7 +543,7 @@ function dashboard_() {
     + '<span>ยอดซื้อ</span><b>' + fmt2_(tP) + '</b><span>ภาษีซื้อ</span><b>' + fmt2_(tI) + '</b></div></div>'
     + '<div class="card"><h2>เอกสาร</h2><p class="links">📁 ' + a('https://drive.google.com/drive/folders/' + DOCS_FOLDER_ID, 'โฟลเดอร์ทั้งหมด') + ' &nbsp; 🧾 ' + a(folderUrl_(['ภ.พ.30']), 'ภ.พ.30') + ' &nbsp; 📄 '
     + a(folderUrl_(['ภ.ง.ด.51']), 'ภ.ง.ด.51') + ' &nbsp; 📄 ' + a(folderUrl_(['ภ.ง.ด.50']), 'ภ.ง.ด.50') + ' &nbsp; 📷 ' + a(folderUrl_([INBOX_FOLDER]), 'รูปบิลทั้งหมด') + '</p>'
-    + '<p class="mute">เปิดไฟล์ได้ด้วยบัญชี Google ที่สำนักงานบัญชีแชร์ให้</p></div>'
+    + '</div>'
     + '<h2>รายเดือน (ภาษีที่ต้องชำระ)</h2>' + rows
     + '<p class="mute" style="text-align:center;margin:20px 0">ข้อมูล ณ ' + Utilities.formatDate(new Date(), 'Asia/Bangkok', 'dd/MM/yyyy HH:mm') + ' · อ่านอย่างเดียว</p></main></body></html>';
   return HtmlService.createHtmlOutput(html).setTitle('สมุดบัญชี').addMetaTag('viewport', 'width=device-width, initial-scale=1');
