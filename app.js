@@ -341,7 +341,7 @@ function renderInbox() {
     const pic = x.file ? (x.type === "image"
       ? `<a href="${driveUrl(x.file)}" target="_blank" rel="noopener"><img loading="lazy" src="https://drive.google.com/thumbnail?id=${encodeURIComponent(x.file)}&sz=w400" alt="รูปบิล"></a>`
       : `<a class="pdf" href="${driveUrl(x.file)}" target="_blank" rel="noopener">เปิดไฟล์</a>`)
-      : x.type === "expense" || x.type === "income" ? `<span class="memo ${x.type}"><b>${x.type === "expense" ? "รายจ่าย" : "เงินเข้า"} ${fm(x.amount)}</b><br>${esc(x.text)}</span>`
+      : x.type === "expense" ? `<span class="memo ${x.type}"><b>รายจ่าย ${fm(x.amount)}</b><br>${esc(x.text)}</span>`
       : `<span class="memo">“${esc(x.text)}”</span>`;
     const done = x.status !== "ใหม่";
     return head + `<li class="${done ? "done" : ""}">${pic}<div class="meta"><span class="mono">${esc(String(x.at).slice(5).replace("-", "/"))}</span> ${esc(x.from || "")}

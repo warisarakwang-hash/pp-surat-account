@@ -44,6 +44,7 @@ function doPost(e) {
   try {
     const p = (e && e.parameter) || {};
     if (p.line) return line_(e, p.line);
+    if (p.up) return upload_(e, p.up);
     const req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (PASSCODE === 'ตั้งรหัสของคุณตรงนี้' || PASSCODE.length < 8) throw new Error('ยังไม่ได้ตั้งรหัสผ่านในสคริปต์');
     if (String(req.key || '') !== PASSCODE) throw new Error('รหัสผ่านไม่ถูกต้อง');
@@ -66,6 +67,21 @@ function route_(req) {
     case 'notify': return notifyFiling_(req.id);
     default: throw new Error('ไม่รู้จักคำสั่ง');
   }
+}
+
+/* ---------- รับไฟล์แบบ/ใบเสร็จจาก e-Filing (ใช้รหัส LINE_HOOK_KEY) ---------- */
+function upload_(e, key) {
+  const out = o => ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+  if (key !== PropertiesService.getScriptProperties().getProperty('LINE_HOOK_KEY')) return out({ ok: false });
+  const b = JSON.parse(e.postData.contents || '{}');
+  return out(locked_(() => {
+    const id = 'e' + b.ref + (b.note === 'ใบเสร็จ' ? 'R' : 'F');
+    if (readAll_().docs.some(d => d.id === id)) return { ok: true, skip: id };
+    const f = saveDoc_(b.name, b.data, 'application/pdf', b.kind, b.period, false);
+    put_('docs', { id: id, kind: b.kind, period: b.period, ref: b.ref, date: b.date, file: f.id, note: b.note });
+    if (b.filing) put_('filings', b.filing);
+    return { ok: true, id: f.id };
+  }));
 }
 
 function setup() {
@@ -243,6 +259,7 @@ function line_(e, key) {
 }
 
 const MENU = { bill: 'ส่งบิล', out: 'จดรายจ่าย', book: 'สมุดบัญชี', month: 'ยอดเดือนนี้', tax: 'ภาษีและการจ่ายเงิน', calc: 'คิดภาษี', help: 'วิธีใช้' };
+const SITE_URL = 'https://warisarakwang-hash.github.io/pp-surat-account/';
 const NO_ACCESS = '🔒 บัญชี LINE นี้ยังไม่ได้รับสิทธิ์ดูข้อมูลบริษัท\nแจ้งสำนักงานบัญชีให้เปิดสิทธิ์ก่อนนะครับ (ส่งบิลและจดรายจ่ายได้ตามปกติ)';
 
 function lineEvent_(ev, token) {
@@ -284,7 +301,7 @@ function lineEvent_(ev, token) {
   }
   const calc = vatQuick_(t);
   if (calc) { cache.remove('mode' + uid); return reply_(ev, token, [txt_(calc)]); }
-  // รายจ่าย/เงินเข้า: โหมดจากปุ่ม หรือขึ้นต้นด้วย จ่าย/รับ
+  // รายจ่าย: โหมดจากปุ่ม หรือขึ้นต้นด้วย จ่าย/ค่า
   let mode = cache.get('mode' + uid);
   if (mode === 'calc') return reply_(ev, token, [txt_('ยังอ่านตัวเลขไม่ออกครับ ลองพิมพ์แบบ "ซื้อ 28,890 ขาย 30,000"')]);
   if (!mode && /^(จ่าย|ค่า)/.test(t) && amount_(t)) mode = 'expense';
@@ -375,7 +392,6 @@ function monthText_() {
   const D = readAll_(), d = now_(), k = beKey_(d), c = vatCalc_(D, k), ym = Utilities.formatDate(d, 'Asia/Bangkok', 'yyyy-MM');
   const waiting = D.inbox.filter(x => x.status === 'ใหม่' && x.file).length;
   const exp = D.inbox.filter(x => x.type === 'expense' && String(x.at).slice(0, 7) === ym && x.status !== 'ไม่ใช่บิล').reduce((a, x) => a + Number(x.amount || 0), 0);
-  const inc = D.inbox.filter(x => x.type === 'income' && String(x.at).slice(0, 7) === ym && x.status !== 'ไม่ใช่บิล').reduce((a, x) => a + Number(x.amount || 0), 0);
   return '📊 เดือน ' + mName_(k) + ' (บิลที่ลงสมุดแล้ว ' + c.n + ' ใบ)\n'
     + 'ภาษีขาย ' + fmt2_(c.outVat) + '\nภาษีซื้อ ' + fmt2_(c.inVat) + '\n'
     + (c.pay >= 0 ? 'VAT ที่คาดว่าต้องจ่าย ' + fmt2_(c.pay) + ' บาท' : 'ภาษีซื้อมากกว่า ยกไปเดือนหน้า ' + fmt2_(-c.pay) + ' บาท')
@@ -412,6 +428,7 @@ function helpText_() {
     + '📊 ยอดเดือนนี้ — ดู VAT ที่คาดว่าต้องจ่าย\n'
     + '🧾 ภาษีและการจ่ายเงิน — ดูกำหนดยื่น และ QR สำหรับจ่ายภาษี\n'
     + '🧮 คิดภาษี — พิมพ์ "ซื้อ 28,890 ขาย 30,000" แล้วบอทคิด VAT ให้\n'
+    + '🌐 เปิดเว็บ — เปิดเว็บสมุดบัญชีตัวเต็ม (ครั้งแรกต้องใส่รหัส)\n'
     + '(พิมพ์ "วิธีใช้" เพื่อดูข้อความนี้อีกครั้ง)';
 }
 
@@ -453,9 +470,10 @@ function notifyFiling_(id) {
 /* ---------- เมนูด้านล่างของ LINE (Rich menu) — รันครั้งเดียว ---------- */
 function setupRichMenu() {
   const token = PropertiesService.getScriptProperties().getProperty('LINE_TOKEN');
-  const W = 2500, H = 1686, cw = Math.round(W / 3), ch = H / 2;
-  const labels = [MENU.bill, MENU.out, MENU.book, MENU.month, MENU.tax, MENU.calc];
-  const areas = labels.map((t, i) => ({ bounds: { x: (i % 3) * cw, y: Math.floor(i / 3) * ch, width: i % 3 === 2 ? W - 2 * cw : cw, height: ch }, action: { type: 'message', text: t } }));
+  const W = 2500, H = 1686, cw = W / 4, ch = H / 2;
+  // แถวบน: ส่งบิล จดรายจ่าย คิดภาษี ยอดเดือนนี้ · แถวล่าง: ภาษี สมุดบัญชี เปิดเว็บ วิธีใช้
+  const acts = [MENU.bill, MENU.out, MENU.calc, MENU.month, MENU.tax, MENU.book, { type: 'uri', label: 'เปิดเว็บ', uri: SITE_URL }, MENU.help];
+  const areas = acts.map((a, i) => ({ bounds: { x: (i % 4) * cw, y: Math.floor(i / 4) * ch, width: cw, height: ch }, action: typeof a === 'string' ? { type: 'message', text: a } : a }));
   const api = (path, opt) => UrlFetchApp.fetch('https://api.line.me/v2/bot/' + path, Object.assign({ headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true }, opt));
   const old = JSON.parse(api('richmenu/list', {}).getContentText()).richmenus || [];
   const r = api('richmenu', { method: 'post', contentType: 'application/json', payload: JSON.stringify({ size: { width: W, height: H }, selected: true, name: 'เมนูทำบัญชี', chatBarText: 'เมนู', areas: areas }) });
