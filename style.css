@@ -168,3 +168,7 @@ ul.inbox .meta{font-size:13px;color:var(--mute)}
 ul.inbox .acts{display:flex;gap:6px;flex-wrap:wrap}
 ul.inbox .acts button{font-size:13px;padding:4px 10px}
 ul.inbox li.mhead{grid-column:1/-1;border:none;background:none;padding:6px 0 0;font-weight:600;color:var(--green)}
+ul.inbox .memo.expense b{color:#9c3b2e}
+ul.inbox .memo.income b{color:var(--green)}
+h3.sec3{margin:28px 0 4px;font-size:16px}
+.lineusers{display:flex;flex-direction:column;gap:6px}

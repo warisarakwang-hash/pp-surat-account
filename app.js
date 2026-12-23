@@ -21,7 +21,7 @@ const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slic
 
 let cfg = {}; try { cfg = JSON.parse(localStorage.getItem(CFG_KEY) || "{}"); } catch (e) {}
 cfg.url ||= DEFAULT_URL;
-let D = {bills: [], filings: [], wht: [], settings: [], docs: [], inbox: []};
+let D = {bills: [], filings: [], wht: [], settings: [], docs: [], inbox: [], lineusers: []};
 
 /* ---------- connection ---------- */
 async function api(action, extra = {}) {
@@ -34,7 +34,7 @@ async function api(action, extra = {}) {
 }
 async function load() {
   $("homeSub").textContent = "กำลังเปิดสมุด…";
-  try { D = await api("all"); D.docs ||= []; D.inbox ||= []; renderAll(); flash(""); }
+  try { D = await api("all"); D.docs ||= []; D.inbox ||= []; D.lineusers ||= []; renderAll(); flash(""); }
   catch (e) { $("homeSub").textContent = "เปิดข้อมูลไม่ได้"; flash(e.message, true); if (!cfg.key) openSetup(); }
 }
 async function put(table, row) { await api("put", {table, row}); const list = D[table]; const i = list.findIndex(x => x.id === row.id); if (i >= 0) list[i] = row; else list.push(row); renderAll(); }
@@ -100,6 +100,8 @@ function plCalc(y) {
   const goods = r2(buys.filter(b => (b.kind || "สินค้า") === "สินค้า").reduce((t, b) => t + cost(b), 0));
   const os = num(st.openStock), cs = num(st.closeStock), cogs = r2(os + goods - cs);
   const ex = {}; buys.filter(b => (b.kind || "สินค้า") !== "สินค้า").forEach(b => ex[b.kind] = r2((ex[b.kind] || 0) + cost(b)));
+  const lineEx = r2((D.inbox || []).filter(x => x.type === "expense" && x.status !== "ไม่ใช่บิล" && mk(String(x.at).slice(0, 10)).startsWith(y + "-")).reduce((t, x) => t + num(x.amount), 0));
+  if (lineEx) ex["ค่าใช้จ่ายอื่น (จดทาง LINE ไม่มีบิล)"] = lineEx;
   const exT = r2(Object.values(ex).reduce((a, b) => a + b, 0));
   const half = r2(sales.filter(b => +b.month.slice(5) <= 6).reduce((t, b) => t + num(b.base), 0));
   const w = D.wht.filter(x => mk(x.date).startsWith(y + "-")); const wT = r2(w.reduce((t, x) => t + num(x.tax), 0));
@@ -291,18 +293,31 @@ $("vatTbl").addEventListener("click", e => {
   $("g_sales").value = fm(v("sales", c.sales)); $("g_outVat").value = fm(v("outVat", c.outVat)); $("g_purch").value = fm(v("purch", c.purch)); $("g_inVat").value = fm(v("inVat", c.inVat));
   $("g_penalty").value = fm(v("penalty", 0)); $("g_fine").value = fm(v("fine", 0)); $("g_date").value = v("date", today()); $("g_ref").value = v("ref", ""); $("g_late").checked = !!f.late;
   $("g_pdf").value = ""; const have = docsOf("ภ.พ.30", k); $("g_pdfHave").innerHTML = have.length ? "แนบไว้แล้ว: " + pdfLinks(have) : "ยังไม่ได้แนบแบบ";
+  $("g_qr").value = ""; $("g_paid").checked = !!f.paid;
+  $("g_qrHave").innerHTML = (f.qr ? `มี QR แล้ว: <a class="pdf" href="${driveUrl(f.qr)}" target="_blank" rel="noopener">ดู QR</a> ` : "ยังไม่มี QR ชำระเงิน ") + (f.sentAt ? `· ส่งทาง LINE แล้ว ${esc(f.sentAt)}` : "");
+  $("g_notify").hidden = !filing(k);
   $("g_del").hidden = !filing(k); $("fileForm").hidden = false; $("fileForm").scrollIntoView({behavior: "smooth"});
 });
 $("g_close").addEventListener("click", () => $("fileForm").hidden = true);
+$("g_notify").addEventListener("click", async () => {
+  const f = filing(fileKey); if (!f) return;
+  const who = (D.lineusers || []).filter(u => u.notify === true).map(u => u.name).join(", ") || "ยังไม่มีผู้รับ";
+  if (!await confirmBox(`ส่งสรุป ภ.พ.30 เดือน ${mName(fileKey)} ${f.qr && !f.paid ? "พร้อม QR ชำระเงิน " : ""}ทาง LINE ถึง: ${who}?`)) return;
+  const b = $("g_notify"); b.disabled = true; b.textContent = "กำลังส่ง…";
+  try { const r = await api("notify", {id: fileKey}); flash(`ส่งทาง LINE แล้ว ${r.sent} คน`); D = await api("all"); D.docs ||= []; D.inbox ||= []; D.lineusers ||= []; renderAll(); }
+  catch (err) { flash(err.message, true); } finally { b.disabled = false; b.textContent = "ส่งให้เจ้าของทาง LINE"; }
+});
 $("fileForm").addEventListener("submit", async e => {
   e.preventDefault();
-  const row = {id: fileKey, sales: r2(num($("g_sales").value)), outVat: r2(num($("g_outVat").value)), purch: r2(num($("g_purch").value)), inVat: r2(num($("g_inVat").value)),
+  const row = {...(filing(fileKey) || {}), id: fileKey, paid: $("g_paid").checked, sales: r2(num($("g_sales").value)), outVat: r2(num($("g_outVat").value)), purch: r2(num($("g_purch").value)), inVat: r2(num($("g_inVat").value)),
     penalty: r2(num($("g_penalty").value)), fine: r2(num($("g_fine").value)), date: $("g_date").value, ref: $("g_ref").value.trim(), late: $("g_late").checked};
   row.pay = r2(row.outVat - row.inVat);
   const btn = e.target.querySelector("button[type=submit]"); btn.disabled = true;
   try {
     const f = $("g_pdf").files[0];
     if (f) { btn.textContent = "กำลังอัปโหลดแบบ…"; await savePdfDoc(f, "ภ.พ.30", fileKey, row.ref, row.date); }
+    const q = $("g_qr").files[0];
+    if (q) { btn.textContent = "กำลังอัปโหลด QR…"; const r = await api("qr", {name: `QR-ภพ30-${fileKey}`, data: await shrink(q)}); row.qr = r.id; }
     await put("filings", row); $("fileForm").hidden = true; flash(`บันทึกการยื่นเดือน ${mName(fileKey)}แล้ว`);
   } catch (err) { flash(err.message, true); }
   finally { btn.disabled = false; btn.textContent = "บันทึกการยื่น"; }
@@ -321,7 +336,9 @@ function renderInbox() {
     lastM = mKey;
     const pic = x.file ? (x.type === "image"
       ? `<a href="${driveUrl(x.file)}" target="_blank" rel="noopener"><img loading="lazy" src="https://drive.google.com/thumbnail?id=${encodeURIComponent(x.file)}&sz=w400" alt="รูปบิล"></a>`
-      : `<a class="pdf" href="${driveUrl(x.file)}" target="_blank" rel="noopener">เปิดไฟล์</a>`) : `<span class="memo">“${esc(x.text)}”</span>`;
+      : `<a class="pdf" href="${driveUrl(x.file)}" target="_blank" rel="noopener">เปิดไฟล์</a>`)
+      : x.type === "expense" || x.type === "income" ? `<span class="memo ${x.type}"><b>${x.type === "expense" ? "รายจ่าย" : "เงินเข้า"} ${fm(x.amount)}</b><br>${esc(x.text)}</span>`
+      : `<span class="memo">“${esc(x.text)}”</span>`;
     const done = x.status !== "ใหม่";
     return head + `<li class="${done ? "done" : ""}">${pic}<div class="meta"><span class="mono">${esc(String(x.at).slice(5).replace("-", "/"))}</span> ${esc(x.from || "")}
       ${done ? `<span class="flag ok">${esc(x.status)}</span>` : ""}</div>
@@ -330,6 +347,12 @@ function renderInbox() {
   }).join("") || `<li class="empty">${all ? "ยังไม่มีอะไรส่งเข้ามา" : "ไม่มีบิลค้าง 🎉"}</li>`;
 }
 $("inboxAll").addEventListener("input", renderInbox);
+function renderLineUsers() {
+  $("lineUsers").innerHTML = (D.lineusers || []).map(u => `<label class="check"><input type="checkbox" data-lu="${esc(u.id)}" ${u.notify === true ? "checked" : ""}> ${esc(u.name || "ไม่ทราบชื่อ")} <span class="who">ล่าสุด ${esc(String(u.last || "").slice(0, 10))}</span></label>`).join("")
+    || `<span class="who">ยังไม่มีใครแอด LINE "ทำบัญชี"</span>`;
+}
+$("lineUsers").addEventListener("input", async e => { const id = e.target.dataset.lu; const u = (D.lineusers || []).find(x => x.id === id); if (!u) return;
+  try { await put("lineusers", {...u, notify: e.target.checked}); } catch (err) { flash(err.message, true); } });
 $("inboxList").addEventListener("click", async e => {
   const id = e.target.dataset.in, st = e.target.dataset.st; if (!id) return;
   const x = (D.inbox || []).find(r => r.id === id); if (!x) return;
@@ -398,12 +421,12 @@ $("setupForm").addEventListener("submit", async e => {
   e.preventDefault();
   const old = cfg; cfg = {url: $("cfgUrl").value.trim(), key: $("cfgKey").value};
   $("cfgSave").disabled = true; $("cfgMsg").textContent = "กำลังทดสอบ…"; $("cfgMsg").classList.remove("bad");
-  try { D = await api("all"); D.docs ||= []; D.inbox ||= []; try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (err) {} $("setup").close(); renderAll(); flash("เชื่อมต่อแล้ว"); }
+  try { D = await api("all"); D.docs ||= []; D.inbox ||= []; D.lineusers ||= []; try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (err) {} $("setup").close(); renderAll(); flash("เชื่อมต่อแล้ว"); }
   catch (err) { cfg = old; $("cfgMsg").textContent = err.message; $("cfgMsg").classList.add("bad"); }
   finally { $("cfgSave").disabled = false; }
 });
 
-function renderAll() { fillSelects(); renderHome(); renderBills(); renderVat(); renderDocs(); renderInbox(); renderPL(); }
+function renderAll() { fillSelects(); renderHome(); renderBills(); renderVat(); renderDocs(); renderInbox(); renderLineUsers(); renderPL(); }
 
 route(); fillForm(); load();
 })();

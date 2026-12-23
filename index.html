@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 
@@ -74,6 +74,9 @@
       <p class="sub">เจ้าของส่งรูปบิลเข้า LINE OA แล้วจะขึ้นที่นี่ ลงสมุดแล้วกด "ลงแล้ว" · รูปอยู่ใน Drive โฟลเดอร์ "บิลจาก LINE"</p>
       <div class="inbox-tools"><label class="check"><input type="checkbox" id="inboxAll"> แสดงที่ลงแล้วด้วย</label></div>
       <ul class="inbox" id="inboxList"></ul>
+      <h3 class="sec3">ผู้รับแจ้งเตือนทาง LINE</h3>
+      <p class="sub">คนที่แอด LINE "ทำบัญชี" (@762rgzmw) จะขึ้นที่นี่ ติ๊กคนที่ให้ได้รับสรุปภาษีและ QR ชำระเงิน</p>
+      <div id="lineUsers" class="lineusers"></div>
     </section>
 
     <!-- ลงบิล -->
@@ -174,10 +177,13 @@
           <label>วันที่ยื่น<input id="g_date" type="date"></label>
           <label>เลขอ้างอิงแบบ<input id="g_ref" class="mono"></label>
           <label>แนบแบบที่ยื่น (PDF)<input id="g_pdf" type="file" accept="application/pdf,.pdf"></label>
+          <label>QR / ใบแจ้งชำระเงิน (รูป)<input id="g_qr" type="file" accept="image/*"></label>
         </div>
         <p class="sub" id="g_pdfHave"></p>
+        <p class="sub" id="g_qrHave"></p>
+        <label class="check"><input type="checkbox" id="g_paid"> ชำระเงินแล้ว</label>
         <label class="check"><input type="checkbox" id="g_late"> ยื่นเกินกำหนด</label>
-        <div class="actions"><button type="submit">บันทึกการยื่น</button><button type="button" class="quiet" id="g_close">ปิด</button><button type="button" class="danger" id="g_del">ลบข้อมูลการยื่น</button></div>
+        <div class="actions"><button type="submit">บันทึกการยื่น</button><button type="button" id="g_notify">ส่งให้เจ้าของทาง LINE</button><button type="button" class="quiet" id="g_close">ปิด</button><button type="button" class="danger" id="g_del">ลบข้อมูลการยื่น</button></div>
       </form>
 
       <h2 class="sec">แฟ้มแบบที่ยื่นแล้ว</h2>
@@ -257,6 +263,6 @@
 <dialog id="confirm"><form method="dialog"><p id="confirmText"></p><div class="actions"><button value="no" class="quiet">ยกเลิก</button><button value="yes" class="danger">ยืนยัน</button></div></form></dialog>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
-<script src="app.js?v=5" defer></script>
+<script src="app.js?v=6" defer></script>
 </body>
 </html>
