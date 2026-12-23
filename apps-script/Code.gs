@@ -189,6 +189,13 @@ function inboxFolder_() {
   return it.hasNext() ? it.next() : parent.createFolder(INBOX_FOLDER);
 }
 
+// แยกโฟลเดอร์ย่อยตามเดือนที่ได้รับ เช่น 2569-12
+function monthFolder_(at) {
+  const name = (Number(at.slice(0, 4)) + 543) + '-' + at.slice(5, 7);
+  const parent = inboxFolder_(), it = parent.getFoldersByName(name);
+  return it.hasNext() ? it.next() : parent.createFolder(name);
+}
+
 function ok_() { return ContentService.createTextOutput('ok'); }
 
 function line_(e, key) {
@@ -217,7 +224,7 @@ function lineEvent_(ev, token) {
       const blob = res.getBlob();
       const ext = m.type === 'file' ? '' : '.jpg';
       blob.setName((m.fileName || ('บิล-' + at.replace(/[: ]/g, '') + '-' + m.id)) + ext);
-      row.file = inboxFolder_().createFile(blob).getId();
+      row.file = monthFolder_(at).createFile(blob).getId();
       locked_(() => put_('inbox', row));
       const today = countToday_(at.slice(0, 10));
       reply = 'ได้รับบิลแล้ว ✅ (วันนี้ ' + today + ' ใบ)\nถ้ามีหมายเหตุ เช่น ขายให้ใคร ซื้ออะไร พิมพ์ตามมาได้เลยครับ';

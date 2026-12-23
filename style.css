@@ -167,3 +167,4 @@ ul.inbox .memo{font-size:14px;padding:8px;background:#f6f8f4;border-radius:3px}
 ul.inbox .meta{font-size:13px;color:var(--mute)}
 ul.inbox .acts{display:flex;gap:6px;flex-wrap:wrap}
 ul.inbox .acts button{font-size:13px;padding:4px 10px}
+ul.inbox li.mhead{grid-column:1/-1;border:none;background:none;padding:6px 0 0;font-weight:600;color:var(--green)}

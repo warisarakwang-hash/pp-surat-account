@@ -315,12 +315,15 @@ function renderInbox() {
   const show = list.filter(x => all || x.status === "ใหม่");
   const nNew = list.filter(x => x.status === "ใหม่" && x.file).length;
   $("inboxCount").textContent = nNew ? `ใหม่ ${nNew} ใบ` : "";
+  let lastM = "";
   $("inboxList").innerHTML = show.map(x => {
+    const mKey = mk(String(x.at).slice(0, 10)), head = mKey !== lastM ? `<li class="mhead">ได้รับเดือน ${mName(mKey)} · ${show.filter(y => mk(String(y.at).slice(0, 10)) === mKey).length} รายการ</li>` : "";
+    lastM = mKey;
     const pic = x.file ? (x.type === "image"
       ? `<a href="${driveUrl(x.file)}" target="_blank" rel="noopener"><img loading="lazy" src="https://drive.google.com/thumbnail?id=${encodeURIComponent(x.file)}&sz=w400" alt="รูปบิล"></a>`
       : `<a class="pdf" href="${driveUrl(x.file)}" target="_blank" rel="noopener">เปิดไฟล์</a>`) : `<span class="memo">“${esc(x.text)}”</span>`;
     const done = x.status !== "ใหม่";
-    return `<li class="${done ? "done" : ""}">${pic}<div class="meta"><span class="mono">${esc(String(x.at).slice(5).replace("-", "/"))}</span> ${esc(x.from || "")}
+    return head + `<li class="${done ? "done" : ""}">${pic}<div class="meta"><span class="mono">${esc(String(x.at).slice(5).replace("-", "/"))}</span> ${esc(x.from || "")}
       ${done ? `<span class="flag ok">${esc(x.status)}</span>` : ""}</div>
       <div class="acts">${done ? `<button type="button" class="quiet" data-in="${esc(x.id)}" data-st="ใหม่">ย้อนกลับ</button>`
         : `<button type="button" data-in="${esc(x.id)}" data-st="ลงแล้ว">ลงแล้ว</button><button type="button" class="quiet" data-in="${esc(x.id)}" data-st="ไม่ใช่บิล">ไม่ใช่บิล</button>`}</div></li>`;
